@@ -1,0 +1,37 @@
+{% macro rosttagg(parti, rost) -%}
+  {%- if parti and rost -%}
+  <span class="rost rost-{{ rost|lower }}" title="{{ partinamn.get(parti, parti) }} röstade {{ rost|lower }}">{{ parti }} · {{ 'AVSTOD' if rost == 'Avstår' else rost|upper }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro ministapel(vot) -%}
+  <div class="ministapel" role="img" aria-label="{{ vot.v.ja }} ja, {{ vot.v.nej }} nej"><span class="ja" style="width: {{ vot.ja_pct }}%"></span><span class="nej" style="width: {{ vot.nej_pct }}%"></span></div>
+{%- endmacro %}
+
+{% macro partistapel(segment) -%}
+  <div class="partistapel" role="img" aria-label="{% for s in segment %}{{ s.titel }}{{ '. ' if not loop.last }}{% endfor %}">
+    {%- for s in segment %}<span class="seg-{{ s.rost }}{{ ' mitt' if s.mitt }}" style="width: {{ s.bredd }}%" title="{{ s.titel }}">{{ s.etikett }}</span>{% endfor -%}
+  </div>
+{%- endmacro %}
+
+{% macro stjarna(b, sparade, anv) -%}
+  {%- if anv -%}
+  {% set pa = b.id in sparade %}
+  <form method="post" action="/beslut/{{ b.id }}/spara" class="inline">
+    <button class="stjarna {{ 'pa' if pa }}" aria-label="{{ 'Ta bort från sparade' if pa else 'Spara beslut' }}" title="{{ 'Ta bort från sparade' if pa else 'Spara' }}">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4 6.5 20.3l1-6.2L3 9.7l6.2-.9z"/></svg>
+    </button>
+  </form>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro nyhetspost(n, utdrag=false) -%}
+  <a class="nyhet" href="{{ n.url or '#' }}" rel="noopener" target="_blank">
+    <span class="metarad">
+      <span class="kalla kalla-{{ n.kategori }}">{{ n.avsandare }}</span>
+      <span>{{ n.typ }} · {{ n.publicerad|kort_datum }}</span>
+    </span>
+    <span class="rubrik">{{ n.titel }}</span>
+    {% if utdrag and n.sammanfattning %}<span class="utdrag">{{ n.sammanfattning|utdrag(220) }}</span>{% endif %}
+  </a>
+{%- endmacro %}

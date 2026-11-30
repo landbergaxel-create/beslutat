@@ -1,0 +1,58 @@
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Riksdagen - RSS</title>
+    <link>https://www.riksdagen.se/</link>
+    <atom:link href="https://data.riksdagen.se/dokumentlista/?utformat=rss" rel="self" type="application/rss+xml" />
+    <description>RSS från riksdagen 
+			</description>
+    <language>sv</language>
+    <copyright>Riksdagen</copyright>
+    <lastBuildDate>Mon, 30 Nov 2026 18:49:48 +0200</lastBuildDate>
+    <category>Riksdagen</category>
+    <ttl>20</ttl>
+    <image>
+      <title>Riksdagen - RSS</title>
+      <link>https://www.riksdagen.se/</link>
+      <url>https://data.riksdagen.se/dataset/img/rdlogotyp.png</url>
+      <width>98</width>
+      <height>26</height>
+    </image>
+    <webMaster>riksdagsinformation@riksdagen.se (Riksdagsförvaltningen)</webMaster>
+    <item>
+      <title>Ulf Kristersson (M) godkändes som statsminister</title>
+      <author>riksdagsinformation@riksdagen.se</author>
+      <description>Måndagen den 30 november godkände riksdagen talmannens förslag att utse Ulf Kristersson (M) till statsminister.
+		  &amp;nbsp;2026-11-30 14:20:00</description>
+      <link>https://www.riksdagen.se/sv/aktuellt/aktuelltnotiser/_cmsf4457cab-d100-459b-a560-e21975e5b7e2sv</link>
+      <guid>https://data.riksdagen.se/dokument/cmsf4457cab-d100-459b-a560-e21975e5b7e2sv</guid>
+      <pubDate>Mon, 30 Nov 2026 14:20:40 +0200</pubDate>
+    </item>
+<item>
+      <title>Riksdagsledamöternas arvoden höjs</title>
+      <author>riksdagsinformation@riksdagen.se</author>
+      <description>Riksdagens arvodesnämnd har beslutat höja ledamöternas arvoden med 2 600 kronor till 84 000 kronor i månaden från och med den 1 januari 2027.
+		  &amp;nbsp;2026-11-30 14:00:33</description>
+      <link>https://www.riksdagen.se/sv/aktuellt/aktuelltnotiser/_cms4c52f213-8a0c-4cfd-98f9-544d95ae6b61sv</link>
+      <guid>https://data.riksdagen.se/dokument/cms4c52f213-8a0c-4cfd-98f9-544d95ae6b61sv</guid>
+      <pubDate>Mon, 30 Nov 2026 14:00:03 +0200</pubDate>
+    </item>
+<item>
+      <title>2 937 riksdagsmotioner inlämnade</title>
+      <author>riksdagsinformation@riksdagen.se</author>
+      <description>Riksdagens ledamöter har lämnat in totalt 2 937 fristående motioner med 12 066 yrkanden under allmänna motionstiden. Det visar den första sammanräkningen efter att motionstiden löpte ut den 27 november klockan 16.30. Siffrorna är preliminära.
+		  &amp;nbsp;2026-11-27 18:25:56</description>
+      <link>https://www.riksdagen.se/sv/aktuellt/aktuelltnotiser/_cms197e18d6-3746-496a-82aa-1ed3527d0d53sv</link>
+      <guid>https://data.riksdagen.se/dokument/cms197e18d6-3746-496a-82aa-1ed3527d0d53sv</guid>
+      <pubDate>Fri, 27 Nov 2026 18:42:12 +0200</pubDate>
+    </item>
+<item>
+      <title>Nya regler i systemet för tonnagebeskattning</title>
+      <author>riksdagsinformation@riksdagen.se</author>
+      <description>Riksdagen sa ja till regeringens förslag som innebär nya regler för tonnagebeskattning. Ett företag ska inte ska kunna tonnagebeskattas om det är föremål för betalningskrav.
+		  &amp;nbsp;2026-11-25 16:24:00</description>
+      <link>https://www.riksdagen.se/sv/dokument-och-lagar/dokument/betankande/sarskilda-bestammelser-i-systemet-for_he01sku7/</link>
+      <guid>https://www.riksdagen.se/sv/dokument-och-lagar/dokument/betankande/sarskilda-bestammelser-i-systemet-for_he01sku7/</guid>
+      <pubDate>Wed, 25 Nov 2026 16:26:39 +0200</pubDate>
+    </item>
+  </channel>
+</rss>

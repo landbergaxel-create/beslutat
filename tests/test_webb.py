@@ -1,0 +1,158 @@
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from beslutsdata.amnen import amne_for, utskott_for
+from beslutsdata.auth import hasha_losenord, kontrollera_losenord
+from beslutsdata.models import Beslut
+from beslutsdata.web.app import app
+
+
+@pytest.fixture
+def klient(importerad):
+    # Lägg till ett beslut inom ett annat ämne, utan omröstning.
+    organ = importerad.scalar(select(Beslut)).organ
+    importerad.add(
+        Beslut(organ=organ, kalla="test", extern_id="x1", typ="betänkande",
+               titel="Aaa först i bokstavsordning", ansvarig="Justitieutskottet",
+               beslutsdatum=date(2026, 6, 1), sammanfattning="Ett testbeslut om straff.")
+    )
+    importerad.commit()
+    with TestClient(app) as c:
+        yield c
+
+
+def registrera(c, namn="anna", losen="hemligt123"):
+    return c.post("/registrera", data={"anvandarnamn": namn, "losenord": losen, "losenord2": losen})
+
+
+def test_losenord():
+    h = hasha_losenord("hemligt123")
+    assert "hemligt123" not in h
+    assert kontrollera_losenord("hemligt123", h)
+    assert not kontrollera_losenord("fel", h)
+
+
+def test_amnen():
+    assert amne_for("Justitieutskottet") == "Brott och straff"
+    assert amne_for("Okänd nämnd") == "Okänd nämnd"
+    assert "Utbildningsutskottet" in utskott_for(["Skola och forskning"])
+
+
+def test_sortering_api(klient):
+    titlar = [b["titel"] for b in klient.get("/api/beslut?sortering=titel").json()["beslut"]]
+    assert titlar == sorted(titlar)
+    titlar_omv = [b["titel"] for b in klient.get("/api/beslut?sortering=titel_omv").json()["beslut"]]
+    assert titlar_omv == list(reversed(titlar))
+    assert klient.get("/api/beslut?sortering=hack").json()["sortering"] == "nyast"
+    # Jämnast: beslutet med omröstningar först, beslutet utan omröstning sist.
+    jamnast = [b["titel"] for b in klient.get("/api/beslut?sortering=jamnast").json()["beslut"]]
+    assert jamnast == ["Skärpta villkor för friskolesektorn", "Aaa först i bokstavsordning"]
+
+
+def test_filter_och_sok(klient):
+    assert klient.get("/api/beslut?amne=Skola och forskning").json()["totalt"] == 1
+    assert klient.get("/api/beslut?amne=Skola och forskning&amne=Brott och straff").json()["totalt"] == 2
+    assert klient.get("/api/beslut?q=friskole").json()["totalt"] == 1
+    assert klient.get("/api/beslut?q=finnsinte").json()["totalt"] == 0
+
+
+def test_startsida(klient):
+    sida = klient.get("/").text
+    # Senaste beslutet lyfts fram med sammanfattning och partistapel.
+    assert "Skärpta villkor för friskolesektorn" in sida
+    assert "värdeöverföringsförbud" in sida
+    assert 'class="partistapel"' in sida
+    assert "Fler beslut" not in sida or "Senaste besluten" in sida
+    assert "Nyheter och pressmeddelanden" in sida
+
+
+def test_startsida_foljer_mina_amnen(klient):
+    registrera(klient)
+    klient.post("/profil", data={"amnen": ["Brott och straff"], "mitt_parti": "C"})
+    sida = klient.get("/").text
+    huvud = sida.split('class="panel huvudbeslut"')[1].split("</article>")[0]
+    assert "Aaa först i bokstavsordning" in huvud
+    assert "Fler beslut inom dina ämnen" not in sida  # bara ett beslut i ämnet
+
+
+def test_registrera_logga_in_ut(klient):
+    r = registrera(klient)
+    assert r.status_code == 200 and "Min profil" in r.text
+    assert "upptaget" in registrera(klient).text
+
+    klient.post("/logga-ut")
+    assert klient.get("/profil", follow_redirects=False).status_code == 303
+
+    fel = klient.post("/logga-in", data={"anvandarnamn": "anna", "losenord": "fel"})
+    assert "Fel användarnamn eller lösenord" in fel.text
+    ok = klient.post("/logga-in", data={"anvandarnamn": "anna", "losenord": "hemligt123"}, follow_redirects=False)
+    assert ok.status_code == 303
+    assert klient.get("/profil").status_code == 200
+
+
+def test_registrering_validering(klient):
+    assert "minst 8 tecken" in registrera(klient, losen="kort").text
+    r = klient.post("/registrera", data={"anvandarnamn": "bo", "losenord": "hemligt123", "losenord2": "hemligt123"})
+    assert "3–40 tecken" in r.text
+
+
+def test_installningar_styr_listan(klient):
+    registrera(klient)
+    klient.post("/profil", data={"sortering": "titel", "per_sida": 10,
+                                  "amnen": ["Brott och straff"], "mitt_parti": "C"})
+
+    sida = klient.get("/beslut").text
+    assert '<option value="titel" selected' in sida
+    assert "Aaa först" in sida and "friskolesektorn" not in sida
+    assert "filtrerat på dina ämnen" in sida
+
+    # Ett tomt amne= i URL:en visar alla och vinner över profilen.
+    sida = klient.get("/beslut?amne=").text
+    assert "friskolesektorn" in sida
+
+    # Mitt parti markeras i röstningstabellen och som tagg.
+    beslut_sida = klient.get("/beslut/1").text
+    assert 'class="mitt"' in beslut_sida
+    assert "C · JA" in klient.get("/beslut?amne=").text  # C röstade ja om vinstutdelning
+
+
+def test_ogiltiga_installningar_ignoreras(klient):
+    registrera(klient)
+    klient.post("/profil", data={"sortering": "x", "per_sida": 7, "amnen": ["Påhittat"], "mitt_parti": "XYZ"})
+    sida = klient.get("/profil").text
+    assert '<option value="nyast" selected' in sida
+    assert '<option value="25" selected' in sida
+    assert "checked" not in sida
+
+
+def test_spara_beslut(klient):
+    assert klient.post("/beslut/1/spara", follow_redirects=False).headers["location"] == "/logga-in"
+    registrera(klient)
+    klient.post("/beslut/1/spara")
+    assert "Sparade beslut (1)" in klient.get("/profil").text
+    klient.post("/beslut/1/spara")
+    assert "Sparade beslut (0)" in klient.get("/profil").text
+
+
+def test_radera_konto(klient):
+    registrera(klient)
+    klient.post("/beslut/1/spara")
+    klient.post("/profil/radera")
+    r = klient.post("/logga-in", data={"anvandarnamn": "anna", "losenord": "hemligt123"})
+    assert "Fel användarnamn" in r.text
+
+
+def test_detaljsida_och_api(klient):
+    sida = klient.get("/beslut/1").text
+    assert "Förbud mot vinstutdelning" in sida
+    assert "Socialdemokraterna" in sida
+    assert klient.get("/beslut/999").status_code == 404
+    d = klient.get("/api/beslut/1").json()
+    assert d["amne"] == "Skola och forskning"
+    v = d["punkter"][1]["voteringar"][0]
+    assert (v["ja"], v["nej"]) == (199, 148)
+    s = next(p for p in v["partier"] if p["parti"] == "S")
+    assert s["majoritet"] == "Nej"

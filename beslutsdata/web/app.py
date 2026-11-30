@@ -1,0 +1,673 @@
+"""Webbplats + JSON-API."""
+from __future__ import annotations
+
+import math
+import os
+import re
+from collections import defaultdict
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+from starlette.middleware.sessions import SessionMiddleware
+
+from ..amnen import AMNEN, amne_for, utskott_for
+from ..auth import hasha_losenord, kontrollera_losenord
+from ..config import HTTPS_ONLY, SECRET_KEY
+from ..db import SessionLocal, init_db
+from ..models import (
+    STANDARDINSTALLNINGAR,
+    Anvandare,
+    Beslut,
+    Beslutspunkt,
+    Nyhet,
+    Rost,
+    SparatBeslut,
+    Votering,
+)
+from ..nyheter import KATEGORIER
+
+HAR = Path(__file__).parent
+SVERIGE = ZoneInfo("Europe/Stockholm")
+
+
+@asynccontextmanager
+async def livscykel(_app):
+    init_db()
+    if os.environ.get("AUTO_UPPDATERA") == "1":
+        from ..uppdatering import starta_bakgrundsjobb
+
+        starta_bakgrundsjobb()
+    yield
+
+
+app = FastAPI(title="Politiska beslut", lifespan=livscykel)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=SECRET_KEY,
+    session_cookie="session",
+    same_site="lax",
+    https_only=HTTPS_ONLY,
+    max_age=60 * 60 * 24 * 30,
+)
+app.mount("/static", StaticFiles(directory=HAR / "static"), name="static")
+mallar = Jinja2Templates(directory=HAR / "templates")
+
+
+# --- Konstanter --------------------------------------------------------------
+
+def _narmast_votering():
+    """Minsta skillnad ja–nej bland beslutets voteringar (för 'jämnast först')."""
+    return (
+        select(func.min(func.abs(Votering.ja - Votering.nej)))
+        .join(Beslutspunkt, Beslutspunkt.id == Votering.punkt_id)
+        .where(Beslutspunkt.beslut_id == Beslut.id)
+        .correlate(Beslut)
+        .scalar_subquery()
+    )
+
+
+SORTERINGAR = {
+    "nyast": ("Nyast först", lambda: [Beslut.beslutsdatum.desc().nulls_last(), Beslut.id.desc()]),
+    "aldst": ("Äldst först", lambda: [Beslut.beslutsdatum.asc().nulls_last(), Beslut.id]),
+    "jamnast": ("Jämnast röstning", lambda: [_narmast_votering().asc().nulls_last(), Beslut.beslutsdatum.desc().nulls_last()]),
+    "titel": ("Titel A–Ö", lambda: [Beslut.titel.asc()]),
+    "titel_omv": ("Titel Ö–A", lambda: [Beslut.titel.desc()]),
+    "utskott": ("Utskott", lambda: [Beslut.ansvarig.asc(), Beslut.beslutsdatum.desc().nulls_last()]),
+    "beteckning": ("Beteckning", lambda: [Beslut.beteckning.asc()]),
+}
+# Klickbara kolumnrubriker: kolumn -> (första klick, andra klick)
+KOLUMNSORTERING = {
+    "datum": ("nyast", "aldst"),
+    "titel": ("titel", "titel_omv"),
+    "utskott": ("utskott", "utskott"),
+    "beteckning": ("beteckning", "beteckning"),
+    "rostning": ("jamnast", "jamnast"),
+}
+PER_SIDA_VAL = [10, 25, 50, 100]
+PARTIER = ["S", "SD", "M", "V", "C", "KD", "MP", "L"]
+PARTINAMN = {
+    "S": "Socialdemokraterna", "SD": "Sverigedemokraterna", "M": "Moderaterna",
+    "V": "Vänsterpartiet", "C": "Centerpartiet", "KD": "Kristdemokraterna",
+    "MP": "Miljöpartiet", "L": "Liberalerna", "-": "Partilösa",
+}
+ROSTTYPER = ["Ja", "Nej", "Avstår", "Frånvarande"]
+MANADER = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+
+
+# --- Mallfilter --------------------------------------------------------------
+
+def _kort_datum(d) -> str:
+    if d is None:
+        return ""
+    if isinstance(d, datetime):
+        d = d.replace(tzinfo=timezone.utc).astimezone(SVERIGE)
+        return f"{d.day} {MANADER[d.month - 1]} {d:%H:%M}"
+    return f"{d.day} {MANADER[d.month - 1]} {d.year}"
+
+
+def _utdrag(text: str | None, langd: int = 260) -> str:
+    """Första stycket, avkortat vid ett ordslut."""
+    if not text:
+        return ""
+    forsta = text.split("\n\n")[0].strip()
+    if len(forsta) <= langd:
+        return forsta
+    return forsta[:langd].rsplit(" ", 1)[0].rstrip(",.;:") + " …"
+
+
+mallar.env.filters["kort_datum"] = _kort_datum
+mallar.env.filters["utdrag"] = _utdrag
+mallar.env.globals["partinamn"] = PARTINAMN
+
+
+# --- Beroenden ---------------------------------------------------------------
+
+def get_db():
+    with SessionLocal() as s:
+        yield s
+
+
+def inloggad(request: Request, db: Session = Depends(get_db)) -> Anvandare | None:
+    uid = request.session.get("uid")
+    if uid is None:
+        return None
+    anv = db.get(Anvandare, uid)
+    if anv is None:
+        request.session.clear()
+    return anv
+
+
+def kraver_inloggning(anv: Anvandare | None = Depends(inloggad)) -> Anvandare:
+    if anv is None:
+        raise HTTPException(status_code=303, headers={"Location": "/logga-in"})
+    return anv
+
+
+def flash(request: Request, text: str) -> None:
+    request.session["flash"] = text
+
+
+def visa(request: Request, mall: str, anv: Anvandare | None, **ctx):
+    return mallar.TemplateResponse(
+        request,
+        mall,
+        {"anv": anv, "flash": request.session.pop("flash", None), "aktiv": "", **ctx},
+    )
+
+
+# --- Röstningsdata -----------------------------------------------------------
+
+def _jamnaste(db: Session, beslut_ids: list[int]) -> dict[int, tuple[Votering, Beslutspunkt]]:
+    """{beslut_id: (votering, punkt)} – den jämnaste voteringen per beslut."""
+    if not beslut_ids:
+        return {}
+    rader = db.execute(
+        select(Votering, Beslutspunkt)
+        .join(Beslutspunkt, Beslutspunkt.id == Votering.punkt_id)
+        .where(Beslutspunkt.beslut_id.in_(beslut_ids))
+    ).all()
+    bast: dict[int, tuple[Votering, Beslutspunkt]] = {}
+    for v, p in rader:
+        nu = bast.get(p.beslut_id)
+        if nu is None or abs(v.ja - v.nej) < abs(nu[0].ja - nu[0].nej):
+            bast[p.beslut_id] = (v, p)
+    return bast
+
+
+def _partisammanstallning(db: Session, votering_ids: list[int]) -> dict[int, list[dict]]:
+    """{votering_id: [{parti, Ja, Nej, Avstår, Frånvarande, majoritet}, ...]}"""
+    if not votering_ids:
+        return {}
+    rader = db.execute(
+        select(Rost.votering_id, Rost.parti, Rost.rost, func.count())
+        .where(Rost.votering_id.in_(votering_ids))
+        .group_by(Rost.votering_id, Rost.parti, Rost.rost)
+    ).all()
+    tab: dict[int, dict[str, dict]] = defaultdict(dict)
+    for vid, parti, rost, antal in rader:
+        rad = tab[vid].setdefault(parti or "-", {"parti": parti or "-", **{r: 0 for r in ROSTTYPER}})
+        rad[rost] = rad.get(rost, 0) + antal
+
+    def ordning(rad):
+        p = rad["parti"]
+        return (PARTIER.index(p) if p in PARTIER else len(PARTIER), p)
+
+    resultat = {}
+    for vid, partier in tab.items():
+        lista = sorted(partier.values(), key=ordning)
+        for rad in lista:
+            rostande = {r: rad[r] for r in ("Ja", "Nej", "Avstår")}
+            rad["majoritet"] = max(rostande, key=rostande.get) if any(rostande.values()) else "Frånvarande"
+        resultat[vid] = lista
+    return resultat
+
+
+def _segment(partier: list[dict], mitt_parti: str) -> list[dict]:
+    """Stapel med ett segment per parti och röst: ja-partier först, nej-partier sist."""
+    totalt = sum(r[k] for r in partier for k in ROSTTYPER) or 1
+    ja = sorted((r for r in partier if r["Ja"]), key=lambda r: -r["Ja"])
+    nej = sorted((r for r in partier if r["Nej"]), key=lambda r: r["Nej"])
+    ovr = sum(r["Avstår"] + r["Frånvarande"] for r in partier)
+
+    def seg(r, rost):
+        n = r[rost]
+        etikett = (f"{r['parti']} {n}" if r["parti"] != "-" else str(n)) if n / totalt > 0.04 else ""
+        return {"etikett": etikett, "bredd": 100 * n / totalt, "rost": rost.lower(),
+                "mitt": r["parti"] == mitt_parti, "titel": f"{PARTINAMN.get(r['parti'], r['parti'])}: {n} {rost.lower()}"}
+
+    segs = [seg(r, "Ja") for r in ja]
+    if ovr:
+        segs.append({"etikett": "", "bredd": 100 * ovr / totalt, "rost": "ovrigt", "mitt": False,
+                     "titel": f"{ovr} avstod eller frånvarande"})
+    segs += [seg(r, "Nej") for r in nej]
+    return segs
+
+
+def _partiets_rost(partier: list[dict], parti: str) -> str | None:
+    for r in partier:
+        if r["parti"] == parti:
+            return r["majoritet"]
+    return None
+
+
+def _kort(db: Session, beslut: list[Beslut], mitt_parti: str, med_segment: bool = False) -> list[dict]:
+    """Förbereder beslut för visning: ämne, utdrag och jämnaste voteringen."""
+    jamnast = _jamnaste(db, [b.id for b in beslut])
+    partier = _partisammanstallning(db, [v.id for v, _ in jamnast.values()]) if (mitt_parti or med_segment) else {}
+    kort = []
+    for b in beslut:
+        v_p = jamnast.get(b.id)
+        rad = {"b": b, "amne": amne_for(b.ansvarig), "votering": None}
+        if v_p:
+            v, p = v_p
+            tot = (v.ja + v.nej + v.avstar + v.franvarande) or 1
+            pt = partier.get(v.id, [])
+            rad["votering"] = {
+                "v": v,
+                "punkt": p,
+                "ja_pct": 100 * v.ja / tot,
+                "nej_pct": 100 * v.nej / tot,
+                "mitt": _partiets_rost(pt, mitt_parti) if mitt_parti else None,
+                "segment": _segment(pt, mitt_parti) if med_segment else [],
+            }
+        kort.append(rad)
+    return kort
+
+
+def _sparade_id(db: Session, anv: Anvandare | None) -> set[int]:
+    if anv is None:
+        return set()
+    return set(db.scalars(select(SparatBeslut.beslut_id).where(SparatBeslut.anvandare_id == anv.id)))
+
+
+def _amnen_i_databasen(db: Session) -> list[str]:
+    finns = set(db.scalars(select(Beslut.ansvarig).where(Beslut.ansvarig.is_not(None)).distinct()))
+    return [a for a, utskott in AMNEN.items() if finns.intersection(utskott)]
+
+
+# --- Startsida ---------------------------------------------------------------
+
+@app.get("/")
+def start(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    mina_amnen = anv.installning("amnen") if anv else []
+    mitt_parti = anv.installning("mitt_parti") if anv else ""
+
+    fraga = select(Beslut).order_by(Beslut.beslutsdatum.desc().nulls_last(), Beslut.id.desc()).limit(6)
+    beslut = []
+    if mina_amnen:
+        beslut = db.scalars(fraga.where(Beslut.ansvarig.in_(utskott_for(mina_amnen)))).all()
+    filtrerat = bool(beslut)
+    if not beslut:
+        beslut = db.scalars(fraga).all()
+
+    kort = _kort(db, beslut[:1], mitt_parti, med_segment=True) + _kort(db, beslut[1:], mitt_parti)
+    huvud = kort[0] if kort else None
+    if huvud:
+        huvud["punkter"] = [p.rubrik for p in huvud["b"].punkter if p.rubrik][:4]
+        huvud["antal_punkter"] = len(huvud["b"].punkter)
+
+    alla_amnen = _amnen_i_databasen(db)
+    chips = [a for a in mina_amnen if a in alla_amnen] + [a for a in alla_amnen if a not in mina_amnen]
+
+    return visa(
+        request, "start.html", anv,
+        aktiv="start",
+        huvud=huvud,
+        ovriga=kort[1:],
+        filtrerat=filtrerat,
+        mina_amnen=mina_amnen,
+        chips=chips[:8],
+        mitt_parti=mitt_parti,
+        nyheter=db.scalars(select(Nyhet).order_by(Nyhet.publicerad.desc().nulls_last()).limit(7)).all(),
+        kategorier=KATEGORIER,
+        totalt=db.scalar(select(func.count(Beslut.id))) or 0,
+        sparade=_sparade_id(db, anv),
+    )
+
+
+# --- Beslutslista ------------------------------------------------------------
+
+def _sok(db: Session, request: Request, anv: Anvandare | None) -> dict:
+    """Läser sökparametrar; saknade värden tas från användarens inställningar."""
+    qp = request.query_params
+
+    q = qp.get("q", "").strip()
+    if "amne" in qp:
+        amnen = [a for a in qp.getlist("amne") if a]
+    else:
+        amnen = anv.installning("amnen") if anv else []
+    period = qp.get("period", "")
+    sortering = qp.get("sortering") or (anv.installning("sortering") if anv else "nyast")
+    if sortering not in SORTERINGAR:
+        sortering = "nyast"
+    try:
+        per_sida = int(qp.get("per_sida") or (anv.installning("per_sida") if anv else 25))
+    except ValueError:
+        per_sida = 25
+    per_sida = per_sida if per_sida in PER_SIDA_VAL else 25
+    try:
+        sida = max(1, int(qp.get("sida", 1)))
+    except ValueError:
+        sida = 1
+
+    villkor = []
+    if q:
+        monster = f"%{q}%"
+        villkor.append(or_(Beslut.titel.ilike(monster), Beslut.sammanfattning.ilike(monster), Beslut.beteckning.ilike(monster)))
+    if amnen:
+        villkor.append(Beslut.ansvarig.in_(utskott_for(amnen)))
+    if period:
+        villkor.append(Beslut.period == period)
+
+    totalt = db.scalar(select(func.count(Beslut.id)).where(*villkor)) or 0
+    rader = db.scalars(
+        select(Beslut).where(*villkor).order_by(*SORTERINGAR[sortering][1]())
+        .offset((sida - 1) * per_sida).limit(per_sida)
+    ).all()
+    return {
+        "q": q, "amnen": amnen, "period": period, "sortering": sortering,
+        "per_sida": per_sida, "sida": sida, "sidor": max(1, math.ceil(totalt / per_sida)),
+        "totalt": totalt, "rader": rader,
+    }
+
+
+def _alternativ(db: Session) -> dict:
+    return {
+        "alla_amnen": _amnen_i_databasen(db),
+        "perioder": db.scalars(
+            select(Beslut.period).where(Beslut.period.is_not(None)).distinct().order_by(Beslut.period.desc())
+        ).all(),
+        "sorteringar": {k: v[0] for k, v in SORTERINGAR.items()},
+        "per_sida_val": PER_SIDA_VAL,
+        "partier": PARTIER,
+    }
+
+
+@app.get("/beslut")
+def lista(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    sok = _sok(db, request, anv)
+    mitt_parti = anv.installning("mitt_parti") if anv else ""
+
+    def lank(**andra) -> str:
+        """URL med nuvarande sökning, med vissa parametrar ändrade.
+
+        Ett tomt `amne=` betyder uttryckligen "alla ämnen" (åsidosätter profilen).
+        """
+        amnen = andra.pop("amnen", sok["amnen"])
+        p = {k: sok[k] for k in ("q", "period", "sortering", "per_sida")}
+        p["sida"] = 1
+        p.update(andra)
+        par = [(k, v) for k, v in p.items() if v not in ("", None)]
+        par += [("amne", a) for a in amnen] if amnen else [("amne", "")]
+        return "/beslut?" + urlencode(par)
+
+    def kolumnlank(kolumn: str) -> tuple[str, str]:
+        forsta, andra = KOLUMNSORTERING[kolumn]
+        if sok["sortering"] == forsta:
+            return lank(sortering=andra), "▼" if forsta in ("nyast", "jamnast") else "▲"
+        if sok["sortering"] == andra:
+            return lank(sortering=forsta), "▲" if andra == "aldst" else "▼"
+        return lank(sortering=forsta), ""
+
+    return visa(
+        request, "lista.html", anv,
+        aktiv="beslut", **sok, **_alternativ(db),
+        kort=_kort(db, sok["rader"], mitt_parti),
+        mitt_parti=mitt_parti,
+        lank=lank, kolumnlank=kolumnlank, sparade=_sparade_id(db, anv),
+    )
+
+
+# --- Nyheter -----------------------------------------------------------------
+
+@app.get("/nyheter")
+def nyheter(request: Request, kategori: str = "", sida: int = 1, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    villkor = [Nyhet.kategori == kategori] if kategori in KATEGORIER else []
+    per_sida = 30
+    sida = max(1, sida)
+    totalt = db.scalar(select(func.count(Nyhet.id)).where(*villkor)) or 0
+    poster = db.scalars(
+        select(Nyhet).where(*villkor).order_by(Nyhet.publicerad.desc().nulls_last())
+        .offset((sida - 1) * per_sida).limit(per_sida)
+    ).all()
+    return visa(
+        request, "nyheter.html", anv,
+        aktiv="nyheter", poster=poster, kategori=kategori if kategori in KATEGORIER else "",
+        kategorier=KATEGORIER, sida=sida, sidor=max(1, math.ceil(totalt / per_sida)),
+    )
+
+
+# --- Detaljsida --------------------------------------------------------------
+
+@app.get("/beslut/{beslut_id}")
+def detalj(beslut_id: int, request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    beslut = db.scalar(
+        select(Beslut)
+        .where(Beslut.id == beslut_id)
+        .options(selectinload(Beslut.punkter).selectinload(Beslutspunkt.voteringar), selectinload(Beslut.organ))
+    )
+    if beslut is None:
+        raise HTTPException(404, "Beslutet finns inte")
+    mitt_parti = anv.installning("mitt_parti") if anv else ""
+    vids = [v.id for p in beslut.punkter for v in p.voteringar]
+    tabeller = _partisammanstallning(db, vids)
+    return visa(
+        request, "beslut.html", anv,
+        aktiv="beslut",
+        beslut=beslut,
+        amne=amne_for(beslut.ansvarig),
+        partitabeller=tabeller,
+        segment={vid: _segment(t, mitt_parti) for vid, t in tabeller.items()},
+        mitt_parti=mitt_parti,
+        ar_sparad=beslut.id in _sparade_id(db, anv),
+    )
+
+
+@app.post("/beslut/{beslut_id}/spara")
+def vaxla_sparad(beslut_id: int, request: Request, db: Session = Depends(get_db), anv=Depends(kraver_inloggning)):
+    if db.get(Beslut, beslut_id) is None:
+        raise HTTPException(404)
+    befintlig = db.scalar(
+        select(SparatBeslut).where(SparatBeslut.anvandare_id == anv.id, SparatBeslut.beslut_id == beslut_id)
+    )
+    if befintlig:
+        db.delete(befintlig)
+    else:
+        db.add(SparatBeslut(anvandare_id=anv.id, beslut_id=beslut_id))
+    db.commit()
+    tillbaka = request.headers.get("referer") or f"/beslut/{beslut_id}"
+    return RedirectResponse(tillbaka, status_code=303)
+
+
+# --- Konton ------------------------------------------------------------------
+
+ANVANDARNAMN_RE = re.compile(r"^[A-Za-z0-9_.\-åäöÅÄÖ]{3,40}$")
+
+
+@app.get("/registrera")
+def registrera_sida(request: Request, anv=Depends(inloggad)):
+    return visa(request, "konto.html", anv, lage="registrera", fel=None, anvandarnamn="")
+
+
+@app.post("/registrera")
+def registrera(
+    request: Request,
+    anvandarnamn: str = Form(...),
+    losenord: str = Form(...),
+    losenord2: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    anvandarnamn = anvandarnamn.strip()
+    fel = None
+    if not ANVANDARNAMN_RE.match(anvandarnamn):
+        fel = "Användarnamnet ska vara 3–40 tecken (bokstäver, siffror, . _ -)."
+    elif len(losenord) < 8:
+        fel = "Lösenordet måste vara minst 8 tecken."
+    elif losenord != losenord2:
+        fel = "Lösenorden matchar inte."
+    if fel is None:
+        anv = Anvandare(
+            anvandarnamn=anvandarnamn,
+            losenord_hash=hasha_losenord(losenord),
+            installningar=dict(STANDARDINSTALLNINGAR),
+        )
+        db.add(anv)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            fel = "Användarnamnet är upptaget."
+    if fel:
+        return visa(request, "konto.html", None, lage="registrera", fel=fel, anvandarnamn=anvandarnamn)
+    request.session.clear()
+    request.session["uid"] = anv.id
+    flash(request, f"Välkommen, {anv.anvandarnamn}! Välj dina ämnen och ditt parti nedan.")
+    return RedirectResponse("/profil", status_code=303)
+
+
+@app.get("/logga-in")
+def logga_in_sida(request: Request, anv=Depends(inloggad)):
+    return visa(request, "konto.html", anv, lage="logga-in", fel=None, anvandarnamn="")
+
+
+@app.post("/logga-in")
+def logga_in(
+    request: Request,
+    anvandarnamn: str = Form(...),
+    losenord: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    anv = db.scalar(select(Anvandare).where(Anvandare.anvandarnamn == anvandarnamn.strip()))
+    if anv is None or not kontrollera_losenord(losenord, anv.losenord_hash):
+        return visa(
+            request, "konto.html", None, lage="logga-in",
+            fel="Fel användarnamn eller lösenord.", anvandarnamn=anvandarnamn,
+        )
+    request.session.clear()
+    request.session["uid"] = anv.id
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/logga-ut")
+def logga_ut(request: Request):
+    request.session.clear()
+    return RedirectResponse("/", status_code=303)
+
+
+# --- Profil ------------------------------------------------------------------
+
+@app.get("/profil")
+def profil(request: Request, db: Session = Depends(get_db), anv=Depends(kraver_inloggning)):
+    sparade = db.scalars(
+        select(Beslut)
+        .join(SparatBeslut, SparatBeslut.beslut_id == Beslut.id)
+        .where(SparatBeslut.anvandare_id == anv.id)
+        .order_by(SparatBeslut.skapad.desc())
+    ).all()
+    return visa(
+        request, "profil.html", anv,
+        aktiv="profil",
+        inst={k: anv.installning(k) for k in STANDARDINSTALLNINGAR},
+        sparade_beslut=sparade,
+        valbara_amnen=list(AMNEN),
+        partinamn=PARTINAMN,
+        **_alternativ(db),
+    )
+
+
+@app.post("/profil")
+def spara_profil(
+    request: Request,
+    sortering: str = Form("nyast"),
+    per_sida: int = Form(25),
+    amnen: list[str] = Form([]),
+    mitt_parti: str = Form(""),
+    db: Session = Depends(get_db),
+    anv=Depends(kraver_inloggning),
+):
+    anv.installningar = {
+        "sortering": sortering if sortering in SORTERINGAR else "nyast",
+        "per_sida": per_sida if per_sida in PER_SIDA_VAL else 25,
+        "amnen": [a for a in dict.fromkeys(amnen) if a in AMNEN],
+        "mitt_parti": mitt_parti if mitt_parti in PARTIER else "",
+    }
+    db.commit()
+    flash(request, "Inställningarna är sparade.")
+    return RedirectResponse("/profil", status_code=303)
+
+
+@app.post("/profil/radera")
+def radera_konto(request: Request, db: Session = Depends(get_db), anv=Depends(kraver_inloggning)):
+    db.execute(delete(SparatBeslut).where(SparatBeslut.anvandare_id == anv.id))
+    db.delete(anv)
+    db.commit()
+    request.session.clear()
+    return RedirectResponse("/", status_code=303)
+
+
+# --- JSON-API ----------------------------------------------------------------
+
+def _beslut_json(b: Beslut) -> dict:
+    return {
+        "id": b.id,
+        "kalla": b.kalla,
+        "extern_id": b.extern_id,
+        "typ": b.typ,
+        "beteckning": b.beteckning,
+        "titel": b.titel,
+        "period": b.period,
+        "ansvarig": b.ansvarig,
+        "amne": amne_for(b.ansvarig),
+        "beslutsdatum": b.beslutsdatum.isoformat() if b.beslutsdatum else None,
+        "url": b.url,
+    }
+
+
+@app.get("/api/beslut")
+def api_lista(request: Request, db: Session = Depends(get_db)):
+    sok = _sok(db, request, None)
+    return {
+        "totalt": sok["totalt"],
+        "sida": sok["sida"],
+        "sidor": sok["sidor"],
+        "sortering": sok["sortering"],
+        "beslut": [_beslut_json(b) for b in sok["rader"]],
+    }
+
+
+@app.get("/api/beslut/{beslut_id}")
+def api_detalj(beslut_id: int, db: Session = Depends(get_db)):
+    b = db.get(Beslut, beslut_id)
+    if b is None:
+        raise HTTPException(404)
+    vids = [v.id for p in b.punkter for v in p.voteringar]
+    partier = _partisammanstallning(db, vids)
+    return {
+        **_beslut_json(b),
+        "sammanfattning": b.sammanfattning,
+        "punkter": [
+            {
+                "nummer": p.nummer,
+                "rubrik": p.rubrik,
+                "forslag": p.forslag,
+                "beslutstyp": p.beslutstyp,
+                "utfall": p.utfall,
+                "voteringar": [
+                    {
+                        "avser": v.avser,
+                        "ja": v.ja,
+                        "nej": v.nej,
+                        "avstar": v.avstar,
+                        "franvarande": v.franvarande,
+                        "partier": partier.get(v.id, []),
+                    }
+                    for v in p.voteringar
+                ],
+            }
+            for p in b.punkter
+        ],
+    }
+
+
+@app.get("/api/nyheter")
+def api_nyheter(kategori: str = "", db: Session = Depends(get_db)):
+    villkor = [Nyhet.kategori == kategori] if kategori in KATEGORIER else []
+    poster = db.scalars(select(Nyhet).where(*villkor).order_by(Nyhet.publicerad.desc().nulls_last()).limit(50)).all()
+    return [
+        {
+            "avsandare": n.avsandare, "kategori": n.kategori, "typ": n.typ, "titel": n.titel,
+            "url": n.url, "sammanfattning": n.sammanfattning,
+            "publicerad": n.publicerad.isoformat() + "Z" if n.publicerad else None,
+        }
+        for n in poster
+    ]

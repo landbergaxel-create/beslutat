@@ -1,0 +1,35 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Skapar en PostgreSQL-databas och webbplatsen (båda på gratisplanen).
+#
+# AUTO_UPPDATERA=1 gör att webbtjänsten själv hämtar beslut och nyheter när den
+# startar och sedan var 6:e timme. Första gången (tom databas) hämtas ett års
+# beslut, vilket tar några minuter – sajten fungerar under tiden.
+#
+# Obs: Renders gratisdatabas raderas efter 30 dagar om den inte uppgraderas.
+databases:
+  - name: beslutat-db
+    plan: free
+    databaseName: beslutat
+    user: beslutat
+
+services:
+  - type: web
+    name: beslutat
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m beslutsdata serve --host 0.0.0.0
+    healthCheckPath: /api/nyheter
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: beslutat-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: HTTPS_ONLY
+        value: "1"
+      - key: AUTO_UPPDATERA
+        value: "1"

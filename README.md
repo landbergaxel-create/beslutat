@@ -1,0 +1,137 @@
+# Politiska beslut
+
+En sökbar databas över politiska beslut, med data som hämtas från öppna API:er.
+Just nu används **Riksdagens öppna data** (betänkanden, beslutspunkter och varje
+ledamots röst) samt RSS-flöden med **nyheter från Riksdagen** och
+**pressmeddelanden från Regeringen**. Strukturen är byggd för att fler källor, till exempel kommuner och
+regioner, ska kunna läggas till som egna moduler.
+
+## Funktioner
+
+- Startsida med fokus på innehållet: utvalt beslut med sammanfattning och beslutspunkter, fler beslut inom dina ämnen och en kolumn med nyheter och pressmeddelanden
+- Ämnen med vardagliga namn ("Skola och forskning", "Brott och straff") i stället för utskottsnamn, se `amnen.py`
+- Sökning i titel, sammanfattning och beteckning, med filter på flera ämnen och riksmöte
+- Sortering efter datum, jämnast röstning, titel, utskott och beteckning, via meny eller klickbara kolumnrubriker
+- Detaljsida med alla beslutspunkter, röstfördelning och en tabell per parti
+- Konton: registrering, inloggning och utloggning (lösenorden hashas med scrypt, sessionen ligger i en signerad cookie)
+- Profil med sparade inställningar: mina ämnen, "mitt parti" (visas som blå/orange tagg vid varje röstning), standardsortering och antal per sida
+- Sparade beslut (★) och möjlighet att radera sitt konto
+- Nyhetssida med flikar för Riksdagen, Regeringen och partier
+- JSON-API: `/api/beslut`, `/api/beslut/{id}` och `/api/nyheter`
+
+## Kom igång
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+python -m beslutsdata import riksdagen --rm 2025/26 --max 50   # hämta beslut
+python -m beslutsdata nyheter                                  # hämta nyheter (RSS)
+python -m beslutsdata uppdatera                                # båda, t.ex. från cron
+python -m beslutsdata serve                                    # http://127.0.0.1:8000
+```
+
+Fler kommandon:
+
+```bash
+python -m beslutsdata kallor                                   # lista datakällor
+python -m beslutsdata import riksdagen --fran 2026-01-01        # allt sedan ett datum
+pytest                                                          # kör testerna (offline)
+TEST_DATABASE_URL=postgresql://... pytest                       # mot PostgreSQL
+```
+
+Importen kan köras om hur många gånger som helst. Befintliga beslut uppdateras
+och dubbletter skapas inte. Den passar därför att köra varje natt med cron.
+
+## Publicera på Render (gratis)
+
+Repot innehåller `render.yaml`, som skapar en PostgreSQL-databas och webbplatsen.
+
+1. Logga in på [render.com](https://render.com) med ditt GitHub-konto.
+2. Välj **New → Blueprint** och välj det här repot. Godkänn.
+3. Vänta tills bygget är klart, ungefär 2–3 minuter. Sajten får en adress som `https://beslutat.onrender.com`.
+
+Webbtjänsten hämtar beslut och nyheter själv (`AUTO_UPPDATERA=1`):
+- Första gången hämtas ett års beslut, vilket tar några minuter. Sajten fungerar under tiden.
+- Sedan hämtas nytt var sjätte timme.
+
+Begränsningar på gratisplanen:
+- Sajten somnar efter 15 minuter utan besök, och första sidvisningen efter det tar ungefär 30 sekunder.
+- Gratisdatabasen raderas efter 30 dagar om den inte uppgraderas.
+
+## Konfiguration
+
+| Miljövariabel  | Standard              | Beskrivning |
+|----------------|-----------------------|-------------|
+| `DATABASE_URL` | `sqlite:///beslut.db` | Till exempel `postgresql+psycopg://user:pass@host/db` (kräver `pip install psycopg`) |
+| `SECRET_KEY`   | genereras till `.secret_key` | Nyckel som signerar inloggningscookies. **Sätt den i produktion.** |
+| `HTTPS_ONLY`   | –                     | `1` = inloggningscookien skickas bara över HTTPS |
+| `AUTO_UPPDATERA` | –                   | `1` = webbtjänsten hämtar beslut och nyheter vid start och var 6:e timme |
+| `PORT`         | `8000`                | Port för `serve` (sätts automatiskt av Render) |
+
+## Struktur
+
+```
+beslutsdata/
+  models.py          Databasmodell (källoberoende) + användare
+  importer.py        Sparar normaliserad data i databasen
+  amnen.py           Ämnen -> utskott
+  nyheter.py         RSS-flöden (nyheter och pressmeddelanden)
+  kallor/
+    base.py          Gränssnitt + dataklasser som alla källor översätter till
+    riksdagen.py     Riksdagens API
+  web/app.py         Webbplats + JSON-API (FastAPI)
+  web/templates/     HTML-mallar
+tests/               Tester med sparade API-svar (kräver inget nätverk)
+```
+
+Datamodell:
+
+```
+Organ ──< Beslut ──< Beslutspunkt ──< Votering ──< Rost >── Person
+Anvandare ──< SparatBeslut >── Beslut
+```
+
+## Lägga till en ny datakälla (t.ex. en kommun)
+
+1. Skapa `beslutsdata/kallor/min_kommun.py`:
+
+   ```python
+   from .base import BeslutData, Kalla, OrganInfo, PunktData, registrera
+
+   @registrera
+   class Stockholm(Kalla):
+       kod = "stockholm"
+       organ = OrganInfo(kod="kommun:0180", namn="Stockholms kommunfullmäktige", typ="kommun")
+
+       def hamta(self, **alternativ):
+           for arende in ...:  # anropa kommunens API
+               yield BeslutData(
+                   extern_id=arende["id"],
+                   typ="protokollsparagraf",
+                   titel=arende["rubrik"],
+                   beslutsdatum=...,
+                   ansvarig="Kommunfullmäktige",
+                   punkter=[PunktData(nummer="1", rubrik=None, forslag=arende["beslut"])],
+               )
+   ```
+
+2. Lägg till `from . import min_kommun` i `kallor/__init__.py`.
+3. Kör `python -m beslutsdata import stockholm`.
+
+Om källan bara har totalsiffror för en omröstning, och inte enskilda röster, sätter
+du `ja`, `nej`, `avstar` och `franvarande` direkt på `VoteringData`.
+
+## Nyhetsflöden
+
+Flödena finns i `FLODEN` i `beslutsdata/nyheter.py`. Både RSS och Atom fungerar.
+Partiernas pressrum är inte inlagda än, eftersom deras adresser behöver
+kontrolleras. Lägg till ett `Flode(..., kategori="parti")` per parti.
+
+## Inför produktion
+
+- Använd PostgreSQL:s fulltextsökning (`tsvector`, svensk ordlista) i stället för `ILIKE`
+- Lägg till CSRF-tokens i formulären
+- Begränsa antalet inloggningsförsök (rate limiting)
+- Lägg till databasmigreringar med Alembic innan schemat ändras

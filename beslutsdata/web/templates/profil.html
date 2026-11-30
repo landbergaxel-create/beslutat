@@ -1,0 +1,59 @@
+{% extends "bas.html" %}
+{% block titel %}Min profil – Politiska beslut{% endblock %}
+{% block innehall %}
+<h1 style="font-size: 26px; margin-bottom: 16px">Min profil</h1>
+<div class="profilgrid">
+  <section class="kort">
+    <h2>Inställningar</h2>
+    <form method="post" class="formular">
+      <fieldset>
+        <legend>Mina ämnen <span class="dampad" style="font-weight: 400">– visas först på startsidan och används som filter</span></legend>
+        <div class="amnesval">
+          {% for a in valbara_amnen %}
+          <label><input type="checkbox" name="amnen" value="{{ a }}" {{ 'checked' if a in inst.amnen }}>{{ a }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label>Mitt parti <span class="dampad" style="font-weight: 400">– markeras i röstningar</span>
+        <select name="mitt_parti">
+          <option value="">Inget</option>
+          {% for p in partier %}<option value="{{ p }}" {{ 'selected' if p == inst.mitt_parti }}>{{ partinamn[p] }} ({{ p }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>Standardsortering
+        <select name="sortering">
+          {% for k, namn in sorteringar.items() %}<option value="{{ k }}" {{ 'selected' if k == inst.sortering }}>{{ namn }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Beslut per sida
+        <select name="per_sida">
+          {% for n in per_sida_val %}<option value="{{ n }}" {{ 'selected' if n == inst.per_sida }}>{{ n }}</option>{% endfor %}
+        </select>
+      </label>
+      <div><button class="knapp">Spara inställningar</button></div>
+    </form>
+  </section>
+  <section class="kort" id="sparade">
+    <h2>Sparade beslut ({{ sparade_beslut|length }})</h2>
+    {% if sparade_beslut %}
+    <ul class="sparlista">
+      {% for b in sparade_beslut %}
+      <li>
+        <a href="/beslut/{{ b.id }}">{{ b.titel }}</a>
+        <span class="meta"><span class="mono">{{ b.beteckning }}</span> · {{ b.beslutsdatum|kort_datum if b.beslutsdatum else 'Ej beslutat' }}</span>
+        <form method="post" action="/beslut/{{ b.id }}/spara" class="inline"><button class="lank">Ta bort</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="meta">Inga sparade beslut. Klicka på stjärnan vid ett beslut för att spara det.</p>
+    {% endif %}
+  </section>
+</div>
+<details class="farozon">
+  <summary>Radera konto</summary>
+  <form method="post" action="/profil/radera" onsubmit="return confirm('Radera ditt konto och alla sparade beslut?')">
+    <button class="knapp fara">Radera mitt konto permanent</button>
+  </form>
+</details>
+{% endblock %}

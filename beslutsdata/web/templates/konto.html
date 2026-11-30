@@ -1,0 +1,24 @@
+{% extends "bas.html" %}
+{% block innehall %}
+<div class="kort smal">
+  {% if lage == 'registrera' %}
+    <h1>Skapa konto</h1>
+    <p class="meta">Med ett konto kan du spara beslut och dina sök- och sorteringsinställningar.</p>
+  {% else %}
+    <h1>Logga in</h1>
+  {% endif %}
+  {% if fel %}<p class="fel">{{ fel }}</p>{% endif %}
+  <form method="post" class="formular">
+    <label>Användarnamn<input name="anvandarnamn" value="{{ anvandarnamn }}" required autocomplete="username"></label>
+    <label>Lösenord<input type="password" name="losenord" required minlength="{{ 8 if lage == 'registrera' else 1 }}" autocomplete="{{ 'new-password' if lage == 'registrera' else 'current-password' }}"></label>
+    {% if lage == 'registrera' %}
+    <label>Upprepa lösenord<input type="password" name="losenord2" required minlength="8" autocomplete="new-password"></label>
+    {% endif %}
+    <button class="knapp">{{ 'Skapa konto' if lage == 'registrera' else 'Logga in' }}</button>
+  </form>
+  <p class="meta">
+    {% if lage == 'registrera' %}Har du redan ett konto? <a href="/logga-in">Logga in</a>
+    {% else %}Inget konto? <a href="/registrera">Skapa ett</a>{% endif %}
+  </p>
+</div>
+{% endblock %}

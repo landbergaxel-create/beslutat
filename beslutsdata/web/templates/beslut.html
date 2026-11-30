@@ -1,0 +1,74 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import rosttagg, partistapel %}
+{% block titel %}{{ beslut.titel }} – Politiska beslut{% endblock %}
+{% block innehall %}
+<a class="tillbaka" href="/beslut">← Alla beslut</a>
+<article class="panel">
+  <div class="detaljhuvud">
+    <div class="metarad">
+      {% if amne %}<span class="tagg">{{ amne }}</span>{% endif %}
+      <span class="mono">{{ beslut.beteckning }}</span>
+    </div>
+    <div class="rubrikrad">
+      <h1>{{ beslut.titel }}</h1>
+      {% if anv %}
+      <form method="post" action="/beslut/{{ beslut.id }}/spara">
+        <button class="knapp {{ 'sekundar' if ar_sparad }}">{{ '★ Sparad' if ar_sparad else '☆ Spara' }}</button>
+      </form>
+      {% endif %}
+    </div>
+    <dl class="fakta">
+      <div><dt>Organ</dt><dd>{{ beslut.organ.namn }}</dd></div>
+      <div><dt>Utskott</dt><dd>{{ beslut.ansvarig or '–' }}</dd></div>
+      <div><dt>Beslutad</dt><dd>{{ beslut.beslutsdatum|kort_datum if beslut.beslutsdatum else 'Ej beslutat' }}</dd></div>
+      {% if beslut.url %}<div><dt>Källa</dt><dd><a href="{{ beslut.url }}" rel="noopener" target="_blank">riksdagen.se</a></dd></div>{% endif %}
+    </dl>
+    {% if beslut.sammanfattning %}
+      {% for stycke in beslut.sammanfattning.split('\n\n') %}<p class="{{ 'ingress' if loop.first }}" style="{{ '' if loop.first else 'color: var(--text-2); max-width: 72ch' }}">{{ stycke }}</p>{% endfor %}
+    {% endif %}
+  </div>
+
+  <div class="panelhuvud" style="border-top: 1px solid var(--linje)">
+    <h2>Beslutspunkter</h2>
+    <div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>
+  </div>
+  {% for p in beslut.punkter %}
+  <section class="punkt">
+    <h3><span class="nr">{{ p.nummer }}.</span>{{ p.rubrik or '' }}</h3>
+    <p class="forslag">{{ p.forslag }}</p>
+    <p class="meta" style="margin: 0">
+      {% if p.beslutstyp == 'acklamation' %}Avgjordes utan omröstning (acklamation){% elif p.beslutstyp %}{{ p.beslutstyp|capitalize }}{% endif %}
+      {% if p.utfall %}· Vinnande förslag: {{ p.utfall }}{% endif %}
+    </p>
+    {% for v in p.voteringar %}
+    <div class="votering">
+      <div class="rostblock" style="border-top: 0; padding-top: 0">
+        <div class="rubrikrad">
+          <span class="dampad">Omröstning{% if v.avser %} i {{ v.avser }}{% endif %}</span>
+          <span class="mono"><span class="ja-text">Ja {{ v.ja }}</span> · <span class="nej-text">{{ v.nej }} Nej</span> · {{ v.avstar }} avstod · <span class="dampad">{{ v.franvarande }} frånv.</span></span>
+        </div>
+        {% if segment.get(v.id) %}{{ partistapel(segment[v.id]) }}{% endif %}
+      </div>
+      {% set tab = partitabeller.get(v.id) %}
+      {% if tab %}
+      <table class="partitabell">
+        <thead><tr><th scope="col">Parti</th><th scope="col">Ja</th><th scope="col">Nej</th><th scope="col">Avstår</th><th scope="col">Frånv.</th><th scope="col">Röstade</th></tr></thead>
+        <tbody>
+        {% for r in tab %}
+          <tr class="{{ 'mitt' if r.parti == mitt_parti }}">
+            <td>{{ partinamn.get(r.parti, r.parti) }}{% if r.parti == mitt_parti %} <small class="dampad">(ditt parti)</small>{% endif %}</td>
+            <td>{{ r['Ja'] }}</td><td>{{ r['Nej'] }}</td><td>{{ r['Avstår'] }}</td><td>{{ r['Frånvarande'] }}</td>
+            <td><span class="rost rost-{{ r.majoritet|lower }}">{{ 'AVSTOD' if r.majoritet == 'Avstår' else r.majoritet|upper }}</span></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% else %}
+  <p class="tom">Inga beslutspunkter ännu.</p>
+  {% endfor %}
+</article>
+{% endblock %}

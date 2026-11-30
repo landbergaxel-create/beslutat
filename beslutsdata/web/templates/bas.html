@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titel %}Politiska beslut{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/stil.css">
+</head>
+<body>
+<header class="topp">
+  <div class="inre">
+    <a class="logo" href="/">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F5FD1" stroke-width="1.8"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="3" width="4" height="18"/></svg>
+      Politiska beslut
+    </a>
+    <nav class="huvudnav" aria-label="Huvudmeny">
+      <a href="/" class="{{ 'aktiv' if aktiv == 'start' }}">Start</a>
+      <a href="/beslut" class="{{ 'aktiv' if aktiv == 'beslut' }}">Beslut</a>
+      <a href="/nyheter" class="{{ 'aktiv' if aktiv == 'nyheter' }}">Nyheter</a>
+      {% if anv %}<a href="/profil#sparade" class="{{ 'aktiv' if aktiv == 'profil' }}">Sparade</a>{% endif %}
+    </nav>
+    <form class="toppsok" method="get" action="/beslut" role="search">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6577" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <label class="sr" for="toppsok">Sök beslut</label>
+      <input id="toppsok" type="search" name="q" placeholder="Sök beslut, ämnen eller beteckning" value="{{ q if q is defined else '' }}">
+    </form>
+    <div class="konto">
+      {% if anv %}
+        <a class="profillank" href="/profil">
+          <span class="avatar"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
+          {{ anv.anvandarnamn }}
+        </a>
+        <form method="post" action="/logga-ut" class="inline"><button class="lank">Logga ut</button></form>
+      {% else %}
+        <a href="/logga-in">Logga in</a>
+        <a href="/registrera" class="knapp liten">Skapa konto</a>
+      {% endif %}
+    </div>
+  </div>
+</header>
+<main class="inre">
+  {% if flash %}<p class="flash" role="status">{{ flash }}</p>{% endif %}
+  {% block innehall %}{% endblock %}
+</main>
+<footer class="inre fot">
+  Källor: <a href="https://data.riksdagen.se">Riksdagens öppna data</a> · <a href="https://www.regeringen.se/pressmeddelanden/">Regeringen.se</a>
+</footer>
+</body>
+</html>

@@ -1,0 +1,86 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import rosttagg, ministapel, stjarna %}
+{% block titel %}Beslut – Politiska beslut{% endblock %}
+{% block innehall %}
+<nav class="filterrad" aria-label="Ämnen">
+  <span class="etikett">Ämnen</span>
+  {% for a in alla_amnen %}
+    {% set vald = a in amnen %}
+    <a class="chip {{ 'vald' if vald }}" aria-pressed="{{ 'true' if vald else 'false' }}"
+       href="{{ lank(amnen=(amnen|reject('equalto', a)|list) if vald else amnen + [a]) }}">{{ a }}</a>
+  {% endfor %}
+  {% if amnen %}<a href="{{ lank(amnen=[]) }}" style="font-size: 13px">Visa alla</a>{% endif %}
+</nav>
+
+<form class="filterrad" method="get" action="/beslut">
+  <label class="sr" for="q">Sök</label>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Sök i titel, sammanfattning eller beteckning" style="flex: 1 1 280px">
+  {% for a in amnen %}<input type="hidden" name="amne" value="{{ a }}">{% endfor %}
+  {% if not amnen %}<input type="hidden" name="amne" value="">{% endif %}
+  <label>Riksmöte
+    <select name="period">
+      <option value="">Alla</option>
+      {% for p in perioder %}<option value="{{ p }}" {{ 'selected' if p == period }}>{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Sortera
+    <select name="sortering">
+      {% for k, namn in sorteringar.items() %}<option value="{{ k }}" {{ 'selected' if k == sortering }}>{{ namn }}</option>{% endfor %}
+    </select>
+  </label>
+  <input type="hidden" name="per_sida" value="{{ per_sida }}">
+  <button class="knapp liten">Visa</button>
+</form>
+
+{% macro rubrik(kolumn, text) -%}
+  {%- set url, pil = kolumnlank(kolumn) -%}
+  <a href="{{ url }}" class="{{ 'vald' if pil }}">{{ text }}{% if pil %} <span class="pil">{{ pil }}</span>{% endif %}</a>
+{%- endmacro %}
+
+<section class="panel" aria-labelledby="rubrik">
+  <div class="panelhuvud">
+    <h2 id="rubrik">{{ totalt }} beslut{% if anv and 'amne' not in request.query_params and amnen %} <span class="dampad" style="font-weight: 400; font-size: 14px">· filtrerat på dina ämnen</span>{% endif %}</h2>
+    <div class="forklaring">
+      <span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span>
+      <span>· jämnaste omröstningen i ärendet</span>
+    </div>
+  </div>
+  <div class="tabell">
+    <div class="rad huvudrad">
+      <div class="cell">{{ rubrik('datum', 'Beslutad') }}</div>
+      <div class="cell">{{ rubrik('beteckning', 'Beteckning') }}</div>
+      <div class="cell">{{ rubrik('titel', 'Titel') }} · {{ rubrik('utskott', 'Utskott') }}</div>
+      <div class="cell">{{ rubrik('rostning', 'Röstning') }}</div>
+      <div class="cell"><span class="sr">Spara</span></div>
+    </div>
+    {% for k in kort %}{% set b = k.b %}
+    <div class="rad">
+      <div class="cell mono dampad">{{ b.beslutsdatum or 'Ej beslutat' }}</div>
+      <div class="cell mono">{{ b.beteckning }}</div>
+      <div class="cell titel">
+        <a href="/beslut/{{ b.id }}">{{ b.titel }}</a>
+        <div class="dampad">{{ k.amne or '' }}{% if b.ansvarig and b.ansvarig != k.amne %} · {{ b.ansvarig }}{% endif %}</div>
+      </div>
+      <div class="cell">
+        {% if k.votering %}
+          {{ ministapel(k.votering) }}
+          <div class="rostning"><div class="siffror" style="width: 100%"><span>{{ k.votering.v.ja }}–{{ k.votering.v.nej }}</span>{{ rosttagg(mitt_parti, k.votering.mitt) }}</div></div>
+        {% else %}
+          <span class="dampad" style="font-size: 12px">Utan omröstning</span>
+        {% endif %}
+      </div>
+      <div class="cell">{{ stjarna(b, sparade, anv) }}</div>
+    </div>
+    {% else %}
+    <p class="tom">Inga beslut matchar.</p>
+    {% endfor %}
+  </div>
+  {% if sidor > 1 %}
+  <nav class="sidor" aria-label="Sidor">
+    {% if sida > 1 %}<a href="{{ lank(sida=sida-1) }}">← Föregående</a>{% endif %}
+    <span>Sida {{ sida }} av {{ sidor }}</span>
+    {% if sida < sidor %}<a href="{{ lank(sida=sida+1) }}">Nästa →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

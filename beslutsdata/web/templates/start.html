@@ -1,0 +1,113 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import rosttagg, ministapel, partistapel, stjarna, nyhetspost %}
+{% block innehall %}
+<nav class="filterrad" aria-label="Ämnen">
+  <span class="etikett">{{ 'Mina ämnen' if mina_amnen else 'Ämnen' }}</span>
+  {% for a in chips %}
+    <a class="chip {{ 'vald' if a in mina_amnen }}" href="/beslut?amne={{ a|urlencode }}">{{ a }}</a>
+  {% endfor %}
+  <span class="fyll"></span>
+  {% if anv %}<a href="/profil" style="font-size: 13px">Ändra mina ämnen</a>{% else %}<a href="/registrera" style="font-size: 13px">Skapa konto för att välja ämnen</a>{% endif %}
+</nav>
+
+<div class="tvakol">
+  <div class="huvud">
+    {% if huvud %}
+    {% set b = huvud.b %}
+    <article class="panel huvudbeslut">
+      <div class="metarad">
+        {% if huvud.amne %}<span class="tagg">{{ huvud.amne }}</span>{% endif %}
+        <span class="mono">{{ b.beteckning }}</span>
+        <span>· {{ b.ansvarig or '' }}{% if b.beslutsdatum %} · beslutat {{ b.beslutsdatum|kort_datum }}{% else %} · ej beslutat än{% endif %}</span>
+      </div>
+      <h1><a href="/beslut/{{ b.id }}">{{ b.titel }}</a></h1>
+      {% if b.sammanfattning %}<p class="ingress">{{ b.sammanfattning|utdrag(520) }}</p>{% endif %}
+      {% if huvud.punkter %}
+      <div class="ikorthet">
+        <div class="etikett">Beslutet omfattar {{ huvud.antal_punkter }} {{ 'punkt' if huvud.antal_punkter == 1 else 'punkter' }}</div>
+        <ul>{% for r in huvud.punkter %}<li>{{ r }}</li>{% endfor %}{% if huvud.antal_punkter > huvud.punkter|length %}<li class="dampad">… och {{ huvud.antal_punkter - huvud.punkter|length }} till</li>{% endif %}</ul>
+      </div>
+      {% endif %}
+      {% set vot = huvud.votering %}
+      <div class="rostblock">
+        {% if vot %}
+        <div class="rubrikrad">
+          <span class="dampad">Så röstade partierna{% if vot.punkt.rubrik %} om <strong style="color: var(--text)">{{ vot.punkt.rubrik|lower }}</strong>{% endif %}</span>
+          <span class="mono"><span class="ja-text">Ja {{ vot.v.ja }}</span> · <span class="nej-text">{{ vot.v.nej }} Nej</span>{% if vot.v.avstar %} · {{ vot.v.avstar }} avstod{% endif %} · <span class="dampad">{{ vot.v.franvarande }} frånv.</span></span>
+        </div>
+        {{ partistapel(vot.segment) }}
+        {% endif %}
+        <div class="fotrad">
+          <span>{% if vot and vot.mitt %}Ditt parti {{ rosttagg(mitt_parti, vot.mitt) }}{% elif not vot %}<span class="dampad">Avgjordes utan omröstning</span>{% endif %}</span>
+          <a href="/beslut/{{ b.id }}" style="font-weight: 600; font-size: 14px">Läs beslutet och se hur alla röstade →</a>
+        </div>
+      </div>
+    </article>
+    {% else %}
+    <div class="panel tom">Inga beslut ännu. Kör <code>python -m beslutsdata import riksdagen</code>.</div>
+    {% endif %}
+
+    {% if ovriga %}
+    <section class="panel" aria-labelledby="fler">
+      <div class="panelhuvud">
+        <h2 id="fler">{{ 'Fler beslut inom dina ämnen' if filtrerat else 'Senaste besluten' }}</h2>
+        <div class="forklaring">
+          <span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span>
+          <a href="/beslut" style="font-size: 14px; font-weight: 500">Alla {{ totalt }} beslut →</a>
+        </div>
+      </div>
+      {% for k in ovriga %}{% set b = k.b %}
+      <article class="beslutsrad">
+        <div class="text">
+          <div class="metarad" style="font-size: 12px">
+            {% if k.amne %}<span class="tagg">{{ k.amne }}</span>{% endif %}
+            <span class="mono">{{ b.beteckning }}</span>
+            <span>{% if b.beslutsdatum %}· {{ b.beslutsdatum|kort_datum }}{% endif %}</span>
+          </div>
+          <h3><a href="/beslut/{{ b.id }}">{{ b.titel }}</a></h3>
+          {% if b.sammanfattning %}<p>{{ b.sammanfattning|utdrag(240) }}</p>{% endif %}
+        </div>
+        <div class="rostning">
+          <div class="inner">
+            {% if k.votering %}
+              <div class="fraga">{{ k.votering.punkt.rubrik or 'Omröstning' }}</div>
+              {{ ministapel(k.votering) }}
+              <div class="siffror"><span>{{ k.votering.v.ja }}–{{ k.votering.v.nej }}</span>{{ rosttagg(mitt_parti, k.votering.mitt) }}</div>
+            {% else %}
+              <div class="fraga">Avgjordes utan omröstning</div>
+            {% endif %}
+          </div>
+          {{ stjarna(b, sparade, anv) }}
+        </div>
+      </article>
+      {% endfor %}
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="sida">
+    <section class="panel" aria-labelledby="nyh">
+      <div style="padding: 16px 20px 12px; border-bottom: 1px solid var(--linje)">
+        <h2 id="nyh" style="font-size: 16px; font-weight: 600; margin-bottom: 12px">Nyheter och pressmeddelanden</h2>
+        <nav class="flikar" aria-label="Källa">
+          <a class="flik aktiv" href="/nyheter">Alla</a>
+          {% for k, namn in kategorier.items() %}<a class="flik" href="/nyheter?kategori={{ k }}">{{ namn }}</a>{% endfor %}
+        </nav>
+      </div>
+      {% for n in nyheter %}{{ nyhetspost(n) }}{% else %}<p class="tom">Inga nyheter ännu. Kör <code>python -m beslutsdata nyheter</code>.</p>{% endfor %}
+      <a class="panelfot" href="/nyheter">Alla nyheter →</a>
+    </section>
+
+    <section class="bevaka">
+      <h2>{{ 'Dina ämnen' if anv else 'Bevaka ett ämne' }}</h2>
+      {% if anv %}
+        <p>{% if mina_amnen %}Startsidan visar beslut inom {{ mina_amnen|join(', ') }}.{% else %}Välj ämnen så visar startsidan beslut inom dem först.{% endif %}</p>
+        <a class="knapp" href="/profil">Ändra inställningar</a>
+      {% else %}
+        <p>Skapa ett konto för att välja ämnen, markera ditt parti och spara beslut.</p>
+        <a class="knapp" href="/registrera">Skapa konto</a>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}
