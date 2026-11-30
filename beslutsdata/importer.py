@@ -85,7 +85,7 @@ def spara_beslut(
 
     for falt in (
         "typ", "titel", "beteckning", "sammanfattning", "period",
-        "ansvarig", "beslutsdatum", "url",
+        "ansvarig", "beslutsdatum", "planerat_beslut", "url",
     ):
         setattr(beslut, falt, getattr(data, falt))
 
@@ -99,6 +99,7 @@ def spara_beslut(
             forslag=p.forslag,
             beslutstyp=p.beslutstyp,
             utfall=p.utfall,
+            reservationer=p.reservationer,
         )
         for v in p.voteringar:
             punkt.voteringar.append(_bygg_votering(v, personer))

@@ -25,13 +25,16 @@
   {%- endif -%}
 {%- endmacro %}
 
-{% macro nyhetspost(n, utdrag=false) -%}
-  <a class="nyhet" href="{{ n.url or '#' }}" rel="noopener" target="_blank">
-    <span class="metarad">
-      <span class="kalla kalla-{{ n.kategori }}">{{ n.avsandare }}</span>
-      <span>{{ n.typ }} · {{ n.publicerad|kort_datum }}</span>
-    </span>
-    <span class="rubrik">{{ n.titel }}</span>
-    {% if utdrag and n.sammanfattning %}<span class="utdrag">{{ n.sammanfattning|utdrag(220) }}</span>{% endif %}
-  </a>
+{% macro reservationstext(k) -%}
+  {%- if k.reservationer -%}
+    Väntad omröstning i {{ k.omstridda }} av {{ k.antal_punkter }} {{ 'punkt' if k.antal_punkter == 1 else 'punkter' }}
+  {%- elif k.antal_punkter -%}
+    Inga reservationer – väntas avgöras utan omröstning
+  {%- else -%}
+    Förslagspunkter publiceras senare
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro partichips(partier, mitt_parti) -%}
+  {%- for p in partier %}<span class="partichip{{ ' mitt' if p == mitt_parti }}" title="{{ partinamn.get(p, p) }}">{{ p }}</span>{% endfor -%}
 {%- endmacro %}

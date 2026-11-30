@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from beslutsdata.amnen import amne_for, utskott_for
 from beslutsdata.auth import hasha_losenord, kontrollera_losenord
-from beslutsdata.models import Beslut
+from beslutsdata.models import Beslut, Beslutspunkt
 from beslutsdata.web.app import app
 
 
@@ -19,6 +19,18 @@ def klient(importerad):
                titel="Aaa först i bokstavsordning", ansvarig="Justitieutskottet",
                beslutsdatum=date(2026, 6, 1), sammanfattning="Ett testbeslut om straff.")
     )
+    # Ett kommande beslut (om två dagar) med en reservation, och ett vars datum passerat.
+    kommande = Beslut(organ=organ, kalla="test", extern_id="k1", typ="betänkande",
+                      titel="Kommande skolreform", ansvarig="Utbildningsutskottet",
+                      beteckning="2026/27:UbU9", planerat_beslut=date.today() + timedelta(days=2))
+    kommande.punkter = [
+        Beslutspunkt(ordning=0, nummer="1", rubrik="Lagförslaget", reservationer=None),
+        Beslutspunkt(ordning=1, nummer="2", rubrik="Betyg", reservationer="S, C"),
+    ]
+    importerad.add(kommande)
+    importerad.add(Beslut(organ=organ, kalla="test", extern_id="k2", typ="betänkande",
+                          titel="Gammalt planerat", ansvarig="Utbildningsutskottet",
+                          planerat_beslut=date.today() - timedelta(days=3)))
     importerad.commit()
     with TestClient(app) as c:
         yield c
@@ -65,8 +77,9 @@ def test_startsida(klient):
     assert "Skärpta villkor för friskolesektorn" in sida
     assert "värdeöverföringsförbud" in sida
     assert 'class="partistapel"' in sida
-    assert "Fler beslut" not in sida or "Senaste besluten" in sida
-    assert "Nyheter och pressmeddelanden" in sida
+    assert "Kommande omröstningar" in sida
+    assert "Kommande skolreform" in sida
+    assert "Nyheter" not in sida
 
 
 def test_startsida_foljer_mina_amnen(klient):
@@ -156,3 +169,34 @@ def test_detaljsida_och_api(klient):
     assert (v["ja"], v["nej"]) == (199, 148)
     s = next(p for p in v["partier"] if p["parti"] == "S")
     assert s["majoritet"] == "Nej"
+
+
+def test_kommande(klient):
+    sida = klient.get("/kommande").text
+    assert "Kommande skolreform" in sida
+    assert "I övermorgon" in sida or "Kommande beslut" in sida
+    assert "Väntad omröstning i 1 av 2 punkter" in sida
+    assert "Gammalt planerat" not in sida  # datumet har passerat
+    assert "friskolesektorn" not in sida  # redan beslutat
+    # Ämnesfilter
+    assert "Kommande skolreform" not in klient.get("/kommande?amne=Brott och straff").text
+    # Kommande beslut syns inte i listan över fattade beslut
+    assert "Kommande skolreform" not in klient.get("/beslut?amne=").text
+    api = klient.get("/api/kommande").json()
+    assert [b["titel"] for b in api] == ["Kommande skolreform"]
+    assert api[0]["punkter"][1]["reservationer"] == "S, C"
+
+
+def test_kommande_detaljsida_och_mitt_parti(klient):
+    registrera(klient)
+    klient.post("/profil", data={"mitt_parti": "C"})
+    bid = klient.get("/api/kommande").json()[0]["id"]
+    sida = klient.get(f"/beslut/{bid}").text
+    assert "Planerat beslut" in sida and "Utskottets förslag" in sida
+    assert 'class="partichip mitt"' in sida  # C markeras i reservationen
+    assert 'class="partichip mitt"' in klient.get("/kommande").text
+
+
+def test_nyheter_borttagna(klient):
+    assert klient.get("/nyheter").status_code == 404
+    assert klient.get("/api/nyheter").status_code == 404

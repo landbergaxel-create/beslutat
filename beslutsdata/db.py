@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import sessionmaker
 
 from .config import DATABASE_URL
@@ -19,6 +19,22 @@ def skapa_engine(url: str = DATABASE_URL):
 engine = skapa_engine()
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
+# Kolumner som tillkommit efter första versionen: (tabell, kolumn, SQL-typ).
+# create_all() skapar nya tabeller men lägger inte till kolumner i befintliga,
+# så de läggs till här. Byt till Alembic när schemat börjar ändras oftare.
+_NYA_KOLUMNER = [
+    ("beslut", "planerat_beslut", "DATE"),
+    ("beslutspunkt", "reservationer", "VARCHAR(200)"),
+]
+
 
 def init_db(eng=None) -> None:
-    Base.metadata.create_all(eng or engine)
+    eng = eng or engine
+    Base.metadata.create_all(eng)
+    insp = inspect(eng)
+    with eng.begin() as conn:
+        for tabell, kolumn, typ in _NYA_KOLUMNER:
+            if kolumn not in {c["name"] for c in insp.get_columns(tabell)}:
+                conn.execute(text(f"ALTER TABLE {tabell} ADD COLUMN {kolumn} {typ}"))
+                if kolumn == "planerat_beslut":
+                    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_beslut_planerat_beslut ON beslut (planerat_beslut)"))

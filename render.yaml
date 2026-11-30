@@ -1,7 +1,7 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
 # Skapar en PostgreSQL-databas och webbplatsen (båda på gratisplanen).
 #
-# AUTO_UPPDATERA=1 gör att webbtjänsten själv hämtar beslut och nyheter när den
+# AUTO_UPPDATERA=1 gör att webbtjänsten själv hämtar beslut när den
 # startar och sedan var 6:e timme. Första gången (tom databas) hämtas ett års
 # beslut, vilket tar några minuter – sajten fungerar under tiden.
 #
@@ -19,7 +19,7 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: python -m beslutsdata serve --host 0.0.0.0
-    healthCheckPath: /api/nyheter
+    healthCheckPath: /api/kommande
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.7"

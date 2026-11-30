@@ -1,4 +1,4 @@
-"""Hämtar nya beslut och nyheter. Används av `python -m beslutsdata uppdatera`
+"""Hämtar nya och ändrade beslut. Används av `python -m beslutsdata uppdatera`
 och av webbtjänstens bakgrundsjobb (AUTO_UPPDATERA=1)."""
 from __future__ import annotations
 
@@ -7,13 +7,12 @@ import threading
 import time
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from .db import SessionLocal, init_db
 from .importer import kor_import
 from .kallor import KALLOR
 from .models import Beslut
-from .nyheter import hamta_alla
 
 log = logging.getLogger(__name__)
 
@@ -28,10 +27,25 @@ def uppdatera(dagar: int | None = None) -> dict:
         if dagar is None:
             tom = not s.scalar(select(func.count(Beslut.id)))
             dagar = FORSTA_GANGEN_DAGAR if tom else VANLIGT_DAGAR
-        nyheter = hamta_alla(s)  # nyheter först – de går snabbt
         fran = (date.today() - timedelta(days=dagar)).isoformat()
-        beslut = kor_import(s, KALLOR["riksdagen"](), fran=fran)
-    return {"fran": fran, "beslut": beslut, "nyheter": nyheter}
+        riksdagen = KALLOR["riksdagen"]()
+
+        # 1. Nya betänkanden (och de som ändrats nyligen).
+        nya = kor_import(s, riksdagen, fran=fran)
+
+        # 2. Äldre betänkanden som inte beslutats än: datum flyttas och
+        #    besluten fattas, så de hämtas om tills de är avgjorda.
+        #    (Ett beslutsdatum i framtiden kommer från en äldre version som
+        #    sparade planerade datum som beslutsdatum – de rättas också.)
+        ej_beslutade = s.scalars(
+            select(Beslut.beteckning).where(
+                Beslut.kalla == "riksdagen",
+                or_(Beslut.beslutsdatum.is_(None), Beslut.beslutsdatum > date.today()),
+                Beslut.beteckning.is_not(None),
+            )
+        ).all()
+        omhamtade = kor_import(s, riksdagen, beteckningar=list(ej_beslutade)) if ej_beslutade else 0
+    return {"fran": fran, "beslut": nya, "omhamtade": omhamtade}
 
 
 def starta_bakgrundsjobb(intervall_timmar: float = 6) -> threading.Thread:
@@ -41,7 +55,8 @@ def starta_bakgrundsjobb(intervall_timmar: float = 6) -> threading.Thread:
         while True:
             try:
                 r = uppdatera()
-                log.warning("Uppdatering klar: %s beslut sedan %s", r["beslut"], r["fran"])
+                log.warning("Uppdatering klar: %s beslut sedan %s, %s ej beslutade omhämtade",
+                            r["beslut"], r["fran"], r["omhamtade"])
             except Exception:  # noqa: BLE001 – jobbet får aldrig ta ner webbtjänsten
                 log.exception("Uppdateringen misslyckades")
             time.sleep(intervall_timmar * 3600)

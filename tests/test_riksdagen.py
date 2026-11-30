@@ -3,7 +3,7 @@ from datetime import date
 from sqlalchemy import func, select
 
 from beslutsdata.importer import kor_import
-from beslutsdata.kallor.riksdagen import Riksdagen
+from beslutsdata.kallor.riksdagen import Riksdagen, _partier
 from beslutsdata.models import Beslut, Person, Rost, Votering
 from beslutsdata.text import html_till_text
 
@@ -54,3 +54,43 @@ def test_rostsiffror_stammer_med_riksdagen(importerad):
     beslut = importerad.scalar(select(Beslut))
     v = beslut.punkter[1].voteringar[0]
     assert (v.ja, v.nej, v.avstar, v.franvarande) == (199, 148, 0, 2)
+
+
+def test_partier():
+    assert _partier('"S","V","MP"') == "S, V, MP"
+    assert _partier("") is None
+
+
+def test_beslutat_betankande_har_inget_planerat_datum():
+    [b] = list(Riksdagen(client=mock_riksdagen(), paus=0).hamta(max_antal=1))
+    assert b.beslutsdatum == date(2026, 8, 13)
+    assert b.planerat_beslut is None
+    # Reservationen (S, V, MP) mot punkt 2 om vinstutdelning.
+    assert b.punkter[1].reservationer == "S, V, MP"
+
+
+def test_planerat_betankande():
+    """JuU3 var planerat till 2 december 2026 när testdatan hämtades."""
+    [b] = list(Riksdagen(client=mock_riksdagen(), paus=0).hamta(beteckningar=["2026/27:JuU3"]))
+    assert b.beteckning == "2026/27:JuU3"
+    assert b.beslutsdatum is None
+    assert b.planerat_beslut == date(2026, 12, 2)
+    assert [p.reservationer for p in b.punkter] == [None, "V"]
+    assert all(p.voteringar == [] for p in b.punkter)
+
+
+def test_migrering_lagger_till_nya_kolumner(tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+
+    from beslutsdata.db import init_db
+
+    eng = create_engine(f"sqlite:///{tmp_path}/gammal.db")
+    with eng.begin() as c:  # schemat som det såg ut innan kolumnerna fanns
+        c.execute(text("CREATE TABLE organ (id INTEGER PRIMARY KEY, kod VARCHAR(100), namn VARCHAR(200), typ VARCHAR(50))"))
+        c.execute(text("CREATE TABLE beslut (id INTEGER PRIMARY KEY, organ_id INTEGER, kalla VARCHAR(50), extern_id VARCHAR(100), typ VARCHAR(50), titel TEXT)"))
+        c.execute(text("CREATE TABLE beslutspunkt (id INTEGER PRIMARY KEY, beslut_id INTEGER, ordning INTEGER)"))
+    init_db(eng)
+    init_db(eng)  # en andra körning ska inte göra något
+    insp = inspect(eng)
+    assert "planerat_beslut" in {c["name"] for c in insp.get_columns("beslut")}
+    assert "reservationer" in {c["name"] for c in insp.get_columns("beslutspunkt")}

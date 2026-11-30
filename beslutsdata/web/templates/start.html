@@ -1,5 +1,5 @@
 {% extends "bas.html" %}
-{% from "_makron.html" import rosttagg, ministapel, partistapel, stjarna, nyhetspost %}
+{% from "_makron.html" import rosttagg, ministapel, partistapel, stjarna, reservationstext, partichips %}
 {% block innehall %}
 <nav class="filterrad" aria-label="Ämnen">
   <span class="etikett">{{ 'Mina ämnen' if mina_amnen else 'Ämnen' }}</span>
@@ -86,16 +86,25 @@
   </div>
 
   <aside class="sida">
-    <section class="panel" aria-labelledby="nyh">
-      <div style="padding: 16px 20px 12px; border-bottom: 1px solid var(--linje)">
-        <h2 id="nyh" style="font-size: 16px; font-weight: 600; margin-bottom: 12px">Nyheter och pressmeddelanden</h2>
-        <nav class="flikar" aria-label="Källa">
-          <a class="flik aktiv" href="/nyheter">Alla</a>
-          {% for k, namn in kategorier.items() %}<a class="flik" href="/nyheter?kategori={{ k }}">{{ namn }}</a>{% endfor %}
-        </nav>
+    <section class="panel" aria-labelledby="kom">
+      <div class="panelhuvud" style="padding: 16px 20px">
+        <h2 id="kom">Kommande omröstningar</h2>
       </div>
-      {% for n in nyheter %}{{ nyhetspost(n) }}{% else %}<p class="tom">Inga nyheter ännu. Kör <code>python -m beslutsdata nyheter</code>.</p>{% endfor %}
-      <a class="panelfot" href="/nyheter">Alla nyheter →</a>
+      {% for dag in kommande %}
+        <div class="dagrubrik">{{ dag.rubrik }}</div>
+        {% for k in dag.beslut %}{% set b = k.b %}
+        <a class="kommandepost" href="/beslut/{{ b.id }}">
+          <span class="metarad" style="font-size: 12px">
+            {% if k.amne %}<span class="tagg">{{ k.amne }}</span>{% endif %}<span class="mono">{{ b.beteckning }}</span>
+          </span>
+          <span class="rubrik">{{ b.titel }}</span>
+          <span class="reservation">{{ reservationstext(k) }}{% if k.reservationer %}: {{ partichips(k.reservationer, mitt_parti) }}{% endif %}</span>
+        </a>
+        {% endfor %}
+      {% else %}
+        <p class="tom">Inga planerade beslut just nu.</p>
+      {% endfor %}
+      <a class="panelfot" href="/kommande">{{ 'Alla ' ~ antal_kommande ~ ' kommande beslut →' if antal_kommande else 'Till kommande beslut →' }}</a>
     </section>
 
     <section class="bevaka">

@@ -70,7 +70,8 @@ class Beslut(Base):
     sammanfattning: Mapped[str | None] = mapped_column(Text)
     period: Mapped[str | None] = mapped_column(String(20), index=True)  # riksmöte / år
     ansvarig: Mapped[str | None] = mapped_column(String(100), index=True)  # utskott/nämnd
-    beslutsdatum: Mapped[date | None] = mapped_column(Date, index=True)
+    beslutsdatum: Mapped[date | None] = mapped_column(Date, index=True)  # när beslutet fattades
+    planerat_beslut: Mapped[date | None] = mapped_column(Date, index=True)  # planerat datum, om ej fattat
     url: Mapped[str | None] = mapped_column(Text)
     uppdaterad: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -99,6 +100,7 @@ class Beslutspunkt(Base):
     forslag: Mapped[str | None] = mapped_column(Text)
     beslutstyp: Mapped[str | None] = mapped_column(String(50))  # acklamation | röstning
     utfall: Mapped[str | None] = mapped_column(String(100))  # vem som vann
+    reservationer: Mapped[str | None] = mapped_column(String(200))  # partier med annat förslag, "S, V"
 
     beslut: Mapped[Beslut] = relationship(back_populates="punkter")
     voteringar: Mapped[list["Votering"]] = relationship(
@@ -187,22 +189,3 @@ class SparatBeslut(Base):
     anvandare: Mapped[Anvandare] = relationship(back_populates="sparade")
     beslut: Mapped[Beslut] = relationship()
 
-
-# --- Nyheter -----------------------------------------------------------------
-
-class Nyhet(Base):
-    """Nyhet eller pressmeddelande från ett RSS-flöde (se nyheter.py)."""
-
-    __tablename__ = "nyhet"
-    __table_args__ = (UniqueConstraint("kalla", "extern_id"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    kalla: Mapped[str] = mapped_column(String(50))  # flödets kod
-    extern_id: Mapped[str] = mapped_column(String(500))
-    avsandare: Mapped[str] = mapped_column(String(100))  # "Regeringen", "Centerpartiet"
-    kategori: Mapped[str] = mapped_column(String(20), index=True)  # riksdagen | regeringen | parti
-    typ: Mapped[str] = mapped_column(String(50))  # Nyhet | Pressmeddelande
-    titel: Mapped[str] = mapped_column(Text)
-    url: Mapped[str | None] = mapped_column(Text)
-    sammanfattning: Mapped[str | None] = mapped_column(Text)
-    publicerad: Mapped[datetime | None] = mapped_column(DateTime, index=True)

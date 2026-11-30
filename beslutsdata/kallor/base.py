@@ -43,6 +43,7 @@ class PunktData:
     forslag: str | None
     beslutstyp: str | None = None
     utfall: str | None = None
+    reservationer: str | None = None  # partier med eget förslag, t.ex. "S, V"
     voteringar: list[VoteringData] = field(default_factory=list)
 
 
@@ -56,6 +57,7 @@ class BeslutData:
     period: str | None = None
     ansvarig: str | None = None
     beslutsdatum: date | None = None
+    planerat_beslut: date | None = None
     url: str | None = None
     punkter: list[PunktData] = field(default_factory=list)
 

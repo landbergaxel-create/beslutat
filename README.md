@@ -2,13 +2,13 @@
 
 En sökbar databas över politiska beslut, med data som hämtas från öppna API:er.
 Just nu används **Riksdagens öppna data** (betänkanden, beslutspunkter och varje
-ledamots röst) samt RSS-flöden med **nyheter från Riksdagen** och
-**pressmeddelanden från Regeringen**. Strukturen är byggd för att fler källor, till exempel kommuner och
+ledamots röst) och kammarens planering för **kommande beslut**. Strukturen är byggd för att fler källor, till exempel kommuner och
 regioner, ska kunna läggas till som egna moduler.
 
 ## Funktioner
 
-- Startsida med fokus på innehållet: utvalt beslut med sammanfattning och beslutspunkter, fler beslut inom dina ämnen och en kolumn med nyheter och pressmeddelanden
+- Startsida med fokus på innehållet: utvalt beslut med sammanfattning och beslutspunkter, fler beslut inom dina ämnen och kommande omröstningar
+- Kommande beslut (`/kommande`): betänkanden med planerat beslutsdatum, grupperade per dag, med reservationer som visar var omröstning väntas
 - Ämnen med vardagliga namn ("Skola och forskning", "Brott och straff") i stället för utskottsnamn, se `amnen.py`
 - Sökning i titel, sammanfattning och beteckning, med filter på flera ämnen och riksmöte
 - Sortering efter datum, jämnast röstning, titel, utskott och beteckning, via meny eller klickbara kolumnrubriker
@@ -16,8 +16,7 @@ regioner, ska kunna läggas till som egna moduler.
 - Konton: registrering, inloggning och utloggning (lösenorden hashas med scrypt, sessionen ligger i en signerad cookie)
 - Profil med sparade inställningar: mina ämnen, "mitt parti" (visas som blå/orange tagg vid varje röstning), standardsortering och antal per sida
 - Sparade beslut (★) och möjlighet att radera sitt konto
-- Nyhetssida med flikar för Riksdagen, Regeringen och partier
-- JSON-API: `/api/beslut`, `/api/beslut/{id}` och `/api/nyheter`
+- JSON-API: `/api/beslut`, `/api/beslut/{id}` och `/api/kommande`
 
 ## Kom igång
 
@@ -27,8 +26,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 python -m beslutsdata import riksdagen --rm 2025/26 --max 50   # hämta beslut
-python -m beslutsdata nyheter                                  # hämta nyheter (RSS)
-python -m beslutsdata uppdatera                                # båda, t.ex. från cron
+python -m beslutsdata uppdatera                                # nya beslut + uppdatera kommande
 python -m beslutsdata serve                                    # http://127.0.0.1:8000
 ```
 
@@ -52,7 +50,7 @@ Repot innehåller `render.yaml`, som skapar en PostgreSQL-databas och webbplatse
 2. Välj **New → Blueprint** och välj det här repot. Godkänn.
 3. Vänta tills bygget är klart, ungefär 2–3 minuter. Sajten får en adress som `https://beslutat.onrender.com`.
 
-Webbtjänsten hämtar beslut och nyheter själv (`AUTO_UPPDATERA=1`):
+Webbtjänsten hämtar beslut själv (`AUTO_UPPDATERA=1`):
 - Första gången hämtas ett års beslut, vilket tar några minuter. Sajten fungerar under tiden.
 - Sedan hämtas nytt var sjätte timme.
 
@@ -67,7 +65,7 @@ Begränsningar på gratisplanen:
 | `DATABASE_URL` | `sqlite:///beslut.db` | Till exempel `postgresql+psycopg://user:pass@host/db` (kräver `pip install psycopg`) |
 | `SECRET_KEY`   | genereras till `.secret_key` | Nyckel som signerar inloggningscookies. **Sätt den i produktion.** |
 | `HTTPS_ONLY`   | –                     | `1` = inloggningscookien skickas bara över HTTPS |
-| `AUTO_UPPDATERA` | –                   | `1` = webbtjänsten hämtar beslut och nyheter vid start och var 6:e timme |
+| `AUTO_UPPDATERA` | –                   | `1` = webbtjänsten hämtar beslut vid start och var 6:e timme |
 | `PORT`         | `8000`                | Port för `serve` (sätts automatiskt av Render) |
 
 ## Struktur
@@ -77,7 +75,7 @@ beslutsdata/
   models.py          Databasmodell (källoberoende) + användare
   importer.py        Sparar normaliserad data i databasen
   amnen.py           Ämnen -> utskott
-  nyheter.py         RSS-flöden (nyheter och pressmeddelanden)
+  uppdatering.py     Hämtar nytt och uppdaterar ej fattade beslut
   kallor/
     base.py          Gränssnitt + dataklasser som alla källor översätter till
     riksdagen.py     Riksdagens API
@@ -122,12 +120,6 @@ Anvandare ──< SparatBeslut >── Beslut
 
 Om källan bara har totalsiffror för en omröstning, och inte enskilda röster, sätter
 du `ja`, `nej`, `avstar` och `franvarande` direkt på `VoteringData`.
-
-## Nyhetsflöden
-
-Flödena finns i `FLODEN` i `beslutsdata/nyheter.py`. Både RSS och Atom fungerar.
-Partiernas pressrum är inte inlagda än, eftersom deras adresser behöver
-kontrolleras. Lägg till ett `Flode(..., kategori="parti")` per parti.
 
 ## Inför produktion
 

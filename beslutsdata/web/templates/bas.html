@@ -7,19 +7,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/stil.css">
 </head>
 <body>
 <header class="topp">
   <div class="inre">
     <a class="logo" href="/">
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F5FD1" stroke-width="1.8"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="7" width="4" height="14"/><rect x="17" y="3" width="4" height="18"/></svg>
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1F5FD1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 12.5-8 8a2.12 2.12 0 1 1-3-3l8-8"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/><path d="m21 11-8-8"/></svg>
       Politiska beslut
     </a>
     <nav class="huvudnav" aria-label="Huvudmeny">
       <a href="/" class="{{ 'aktiv' if aktiv == 'start' }}">Start</a>
       <a href="/beslut" class="{{ 'aktiv' if aktiv == 'beslut' }}">Beslut</a>
-      <a href="/nyheter" class="{{ 'aktiv' if aktiv == 'nyheter' }}">Nyheter</a>
+      <a href="/kommande" class="{{ 'aktiv' if aktiv == 'kommande' }}">Kommande</a>
       {% if anv %}<a href="/profil#sparade" class="{{ 'aktiv' if aktiv == 'profil' }}">Sparade</a>{% endif %}
     </nav>
     <form class="toppsok" method="get" action="/beslut" role="search">
@@ -46,7 +47,7 @@
   {% block innehall %}{% endblock %}
 </main>
 <footer class="inre fot">
-  Källor: <a href="https://data.riksdagen.se">Riksdagens öppna data</a> · <a href="https://www.regeringen.se/pressmeddelanden/">Regeringen.se</a>
+  Källa: <a href="https://data.riksdagen.se">Riksdagens öppna data</a>
 </footer>
 </body>
 </html>

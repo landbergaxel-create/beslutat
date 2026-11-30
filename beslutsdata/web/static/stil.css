@@ -160,20 +160,18 @@ select, input[type=text], input[type=password], input[type=search] { font: inher
 .pil { color: var(--bla); }
 .sidor { display: flex; gap: 16px; justify-content: center; align-items: center; padding: 16px; font-size: 14px; }
 
-/* --- Nyheter --- */
-.flikar { display: flex; gap: 4px; flex-wrap: wrap; font-size: 13px; }
-.flik { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--linje); background: var(--yta); color: var(--text); }
-.flik:hover { text-decoration: none; border-color: var(--bla); }
-.flik.aktiv { background: var(--bla); border-color: var(--bla); color: #fff; font-weight: 600; }
-.nyhet { display: block; padding: 14px 20px; border-top: 1px solid var(--linje-svag); color: var(--text); }
-.nyhet:hover { background: var(--yta-2); text-decoration: none; color: var(--text); }
-.nyhet .metarad { font-size: 12px; margin-bottom: 4px; }
-.nyhet .rubrik { display: block; font-weight: 500; line-height: 1.4; font-size: 14px; }
-.nyhet .utdrag { display: block; color: var(--text-2); font-size: 14px; margin-top: 4px; line-height: 1.5; }
-.kalla { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; }
-.kalla-riksdagen { background: var(--bla-ljus); color: var(--bla-mork); }
-.kalla-regeringen { background: var(--gra-ljus); color: var(--gra-mork); }
-.kalla-parti { background: var(--orange-ljus); color: var(--orange-mork); }
+/* --- Kommande --- */
+.dagrubrik { padding: 10px 20px 6px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--bla-mork); background: var(--yta-2); border-top: 1px solid var(--linje-svag); }
+.panelhuvud + .dagrubrik { border-top: 0; }
+.kommandepost { display: block; padding: 12px 20px 14px; border-top: 1px solid var(--linje-svag); color: var(--text); }
+.dagrubrik + .kommandepost { border-top: 0; }
+.kommandepost:hover { background: var(--yta-2); text-decoration: none; color: var(--text); }
+.kommandepost .rubrik { display: block; font-weight: 500; line-height: 1.4; font-size: 14px; margin: 4px 0; }
+.kommandepost .reservation { display: block; font-size: 12px; color: var(--dampad); line-height: 1.8; }
+.partirad { font-size: 12px; color: var(--dampad); line-height: 1.9; }
+.partichip { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 0 6px; margin: 0 2px; border-radius: 4px; background: var(--gra-ljus); color: var(--gra-mork); }
+.partichip.mitt { background: var(--bla); color: #fff; }
+
 .panelfot { display: block; padding: 14px 20px; border-top: 1px solid var(--linje-svag); font-size: 14px; font-weight: 600; }
 
 .bevaka { background: var(--bla-ljus); border: 1px solid #C9D8F7; border-radius: 10px; padding: 18px 20px; }

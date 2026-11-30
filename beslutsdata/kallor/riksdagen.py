@@ -7,6 +7,7 @@ Flöde per betänkande:
 """
 from __future__ import annotations
 
+import re
 import time
 from collections import defaultdict
 from datetime import date
@@ -53,6 +54,14 @@ def _lista(v: Any) -> list:
     if v is None:
         return []
     return v if isinstance(v, list) else [v]
+
+
+def _partier(s: str | None) -> str | None:
+    """'"S","V","MP"' -> 'S, V, MP'"""
+    if not s:
+        return None
+    partier = re.findall(r"[A-ZÅÄÖ]{1,3}", s)
+    return ", ".join(dict.fromkeys(partier)) or None
 
 
 def _datum(s: str | None) -> date | None:
@@ -104,6 +113,7 @@ class Riksdagen(Kalla):
         fran: str | None = None,
         tom: str | None = None,
         max_antal: int | None = None,
+        beteckningar: list[str] | None = None,
         **_,
     ) -> Iterator[BeslutData]:
         """Hämta betänkanden.
@@ -111,9 +121,15 @@ class Riksdagen(Kalla):
         rm:   riksmöte, t.ex. "2025/26"
         fran/tom: datumintervall "ÅÅÅÅ-MM-DD"
         max_antal: stoppa efter så här många (bra vid test)
+        beteckningar: hämta just dessa, t.ex. ["2026/27:JuU4"] (för att uppdatera
+                      beslut som ännu inte fattats)
         """
         antal = 0
-        for dok in self._lista_betankanden(rm=rm, fran=fran, tom=tom):
+        if beteckningar is not None:
+            dokument = self._lista_beteckningar(beteckningar)
+        else:
+            dokument = self._lista_betankanden(rm=rm, fran=fran, tom=tom)
+        for dok in dokument:
             yield self._hamta_betankande(dok)
             antal += 1
             if max_antal and antal >= max_antal:
@@ -144,6 +160,15 @@ class Riksdagen(Kalla):
                 return
             sida += 1
 
+    def _lista_beteckningar(self, beteckningar: list[str]) -> Iterator[dict]:
+        for b in beteckningar:
+            rm, _, bet = b.partition(":")
+            data = self._get("/dokumentlista/", {"doktyp": "bet", "rm": rm, "bet": bet})["dokumentlista"]
+            for dok in _lista(data.get("dokument")):
+                if dok.get("beteckning") == bet:
+                    yield dok
+                    break
+
     def _hamta_betankande(self, dok: dict) -> BeslutData:
         dok_id = dok["dok_id"]
         status = self._get(f"/dokumentstatus/{dok_id}.json")["dokumentstatus"]
@@ -151,12 +176,26 @@ class Riksdagen(Kalla):
         rm = info.get("rm") or dok.get("rm")
         bet = info.get("beteckning") or dok.get("beteckning")
 
-        beslutsdatum = None
+        # BES = beslut i kammaren. Status "inträffat" eller "planerat".
+        beslutsdatum = planerat = None
         for akt in _lista((status.get("dokaktivitet") or {}).get("aktivitet")):
             if akt.get("kod") == "BES":
-                beslutsdatum = _datum(akt.get("datum"))
+                if (akt.get("status") or "").lower() == "planerat":
+                    planerat = _datum(akt.get("datum"))
+                else:
+                    beslutsdatum = _datum(akt.get("datum"))
+        if beslutsdatum:
+            planerat = None
 
         forslag = _lista((status.get("dokutskottsforslag") or {}).get("utskottsforslag"))
+
+        # Reservationer = partier som föreslår något annat än utskottet. Finns i
+        # dokmotforslag redan innan beslutet (då brukar det bli omröstning).
+        reservationer: dict[str, list[str]] = defaultdict(list)
+        for m in _lista((status.get("dokmotforslag") or {}).get("motforslag")):
+            if (m.get("typ") or "").lower() == "reservation":
+                punkt = str(m.get("utskottsforslag_punkt") or "")
+                reservationer[punkt] += (_partier(m.get("partier")) or "").split(", ")
         voteringar = self._hamta_voteringar(rm, bet) if any(
             f.get("votering_id") for f in forslag
         ) else {}
@@ -171,6 +210,8 @@ class Riksdagen(Kalla):
                     forslag=html_till_text(f.get("forslag")),
                     beslutstyp=f.get("beslutstyp") or None,
                     utfall=f.get("vinnare") or None,
+                    reservationer=", ".join(dict.fromkeys(p for p in reservationer.get(nr, []) if p))
+                    or _partier(f.get("motforslag_partier")),
                     voteringar=voteringar.get(nr, []),
                 )
             )
@@ -184,6 +225,7 @@ class Riksdagen(Kalla):
             period=rm,
             ansvarig=UTSKOTT.get(organ, organ) if (organ := info.get("organ") or dok.get("organ")) else None,
             beslutsdatum=beslutsdatum,
+            planerat_beslut=planerat,
             url=f"https://www.riksdagen.se/sv/dokument-och-lagar/dokument/betankande/_{dok_id.lower()}/",
             punkter=punkter,
         )

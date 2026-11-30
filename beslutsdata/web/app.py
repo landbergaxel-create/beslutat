@@ -6,7 +6,7 @@ import os
 import re
 from collections import defaultdict
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -29,12 +29,10 @@ from ..models import (
     Anvandare,
     Beslut,
     Beslutspunkt,
-    Nyhet,
     Rost,
     SparatBeslut,
     Votering,
 )
-from ..nyheter import KATEGORIER
 
 HAR = Path(__file__).parent
 SVERIGE = ZoneInfo("Europe/Stockholm")
@@ -282,7 +280,10 @@ def start(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
     mina_amnen = anv.installning("amnen") if anv else []
     mitt_parti = anv.installning("mitt_parti") if anv else ""
 
-    fraga = select(Beslut).order_by(Beslut.beslutsdatum.desc().nulls_last(), Beslut.id.desc()).limit(6)
+    fraga = (
+        select(Beslut).where(Beslut.beslutsdatum.is_not(None))
+        .order_by(Beslut.beslutsdatum.desc(), Beslut.id.desc()).limit(6)
+    )
     beslut = []
     if mina_amnen:
         beslut = db.scalars(fraga.where(Beslut.ansvarig.in_(utskott_for(mina_amnen)))).all()
@@ -290,6 +291,9 @@ def start(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
     if not beslut:
         beslut = db.scalars(fraga).all()
 
+    # Lyft fram ett beslut där det röstades, så att partistapeln blir meningsfull.
+    med_votering = _jamnaste(db, [b.id for b in beslut])
+    beslut = sorted(beslut, key=lambda b: b.id not in med_votering)  # stabil sortering
     kort = _kort(db, beslut[:1], mitt_parti, med_segment=True) + _kort(db, beslut[1:], mitt_parti)
     huvud = kort[0] if kort else None
     if huvud:
@@ -308,16 +312,16 @@ def start(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
         mina_amnen=mina_amnen,
         chips=chips[:8],
         mitt_parti=mitt_parti,
-        nyheter=db.scalars(select(Nyhet).order_by(Nyhet.publicerad.desc().nulls_last()).limit(7)).all(),
-        kategorier=KATEGORIER,
-        totalt=db.scalar(select(func.count(Beslut.id))) or 0,
+        kommande=_kommande_per_dag(db.scalars(_kommande_fraga().limit(8)).all()),
+        antal_kommande=db.scalar(select(func.count(Beslut.id)).where(*_kommande_villkor())) or 0,
+        totalt=db.scalar(select(func.count(Beslut.id)).where(Beslut.beslutsdatum.is_not(None))) or 0,
         sparade=_sparade_id(db, anv),
     )
 
 
 # --- Beslutslista ------------------------------------------------------------
 
-def _sok(db: Session, request: Request, anv: Anvandare | None) -> dict:
+def _sok(db: Session, request: Request, anv: Anvandare | None, bara_beslutade: bool = True) -> dict:
     """Läser sökparametrar; saknade värden tas från användarens inställningar."""
     qp = request.query_params
 
@@ -340,7 +344,7 @@ def _sok(db: Session, request: Request, anv: Anvandare | None) -> dict:
     except ValueError:
         sida = 1
 
-    villkor = []
+    villkor = [Beslut.beslutsdatum.is_not(None)] if bara_beslutade else []
     if q:
         monster = f"%{q}%"
         villkor.append(or_(Beslut.titel.ilike(monster), Beslut.sammanfattning.ilike(monster), Beslut.beteckning.ilike(monster)))
@@ -408,23 +412,90 @@ def lista(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
     )
 
 
-# --- Nyheter -----------------------------------------------------------------
+# --- Kommande beslut ---------------------------------------------------------
 
-@app.get("/nyheter")
-def nyheter(request: Request, kategori: str = "", sida: int = 1, db: Session = Depends(get_db), anv=Depends(inloggad)):
-    villkor = [Nyhet.kategori == kategori] if kategori in KATEGORIER else []
-    per_sida = 30
-    sida = max(1, sida)
-    totalt = db.scalar(select(func.count(Nyhet.id)).where(*villkor)) or 0
-    poster = db.scalars(
-        select(Nyhet).where(*villkor).order_by(Nyhet.publicerad.desc().nulls_last())
-        .offset((sida - 1) * per_sida).limit(per_sida)
-    ).all()
-    return visa(
-        request, "nyheter.html", anv,
-        aktiv="nyheter", poster=poster, kategori=kategori if kategori in KATEGORIER else "",
-        kategorier=KATEGORIER, sida=sida, sidor=max(1, math.ceil(totalt / per_sida)),
+VECKODAGAR = ["måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag", "söndag"]
+MANADER_LANGA = ["januari", "februari", "mars", "april", "maj", "juni", "juli",
+                 "augusti", "september", "oktober", "november", "december"]
+
+
+def _kommande_villkor():
+    return [Beslut.beslutsdatum.is_(None), Beslut.planerat_beslut >= date.today()]
+
+
+def _kommande_fraga():
+    return (
+        select(Beslut).where(*_kommande_villkor())
+        .options(selectinload(Beslut.punkter))
+        .order_by(Beslut.planerat_beslut, Beslut.beteckning)
     )
+
+
+def _dagrubrik(d: date) -> str:
+    idag = date.today()
+    if d == idag:
+        return "I dag"
+    if (d - idag).days == 1:
+        return "I morgon"
+    return f"{VECKODAGAR[d.weekday()].capitalize()} {d.day} {MANADER_LANGA[d.month - 1]}"
+
+
+def _kommande_per_dag(beslut: list[Beslut]) -> list[dict]:
+    """Grupperar kommande beslut per planerat datum."""
+    dagar: dict[date, list[dict]] = {}
+    for b in beslut:
+        reservationer = sorted(
+            {p for punkt in b.punkter if punkt.reservationer for p in punkt.reservationer.split(", ")},
+            key=lambda p: (PARTIER.index(p) if p in PARTIER else 99, p),
+        )
+        dagar.setdefault(b.planerat_beslut, []).append({
+            "b": b,
+            "amne": amne_for(b.ansvarig),
+            "antal_punkter": len(b.punkter),
+            "omstridda": sum(1 for punkt in b.punkter if punkt.reservationer),
+            "reservationer": reservationer,
+        })
+    return [{"datum": d, "rubrik": _dagrubrik(d), "beslut": lista} for d, lista in dagar.items()]
+
+
+@app.get("/kommande")
+def kommande(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    qp = request.query_params
+    if "amne" in qp:
+        amnen = [a for a in qp.getlist("amne") if a]
+    else:
+        amnen = anv.installning("amnen") if anv else []
+    fraga = _kommande_fraga()
+    if amnen:
+        fraga = fraga.where(Beslut.ansvarig.in_(utskott_for(amnen)))
+    beslut = db.scalars(fraga).all()
+
+    def lank(nya_amnen: list[str]) -> str:
+        return "/kommande?" + (urlencode([("amne", a) for a in nya_amnen]) if nya_amnen else "amne=")
+
+    return visa(
+        request, "kommande.html", anv,
+        aktiv="kommande",
+        dagar=_kommande_per_dag(beslut),
+        antal=len(beslut),
+        amnen=amnen,
+        alla_amnen=_amnen_i_databasen(db),
+        lank=lank,
+        mitt_parti=anv.installning("mitt_parti") if anv else "",
+        sparade=_sparade_id(db, anv),
+    )
+
+
+@app.get("/api/kommande")
+def api_kommande(db: Session = Depends(get_db)):
+    return [
+        {
+            **_beslut_json(b),
+            "planerat_beslut": b.planerat_beslut.isoformat(),
+            "punkter": [{"nummer": p.nummer, "rubrik": p.rubrik, "reservationer": p.reservationer} for p in b.punkter],
+        }
+        for b in db.scalars(_kommande_fraga()).all()
+    ]
 
 
 # --- Detaljsida --------------------------------------------------------------
@@ -443,10 +514,11 @@ def detalj(beslut_id: int, request: Request, db: Session = Depends(get_db), anv=
     tabeller = _partisammanstallning(db, vids)
     return visa(
         request, "beslut.html", anv,
-        aktiv="beslut",
+        aktiv="beslut" if beslut.beslutsdatum else "kommande",
         beslut=beslut,
         amne=amne_for(beslut.ansvarig),
         partitabeller=tabeller,
+        vids=vids,
         segment={vid: _segment(t, mitt_parti) for vid, t in tabeller.items()},
         mitt_parti=mitt_parti,
         ar_sparad=beslut.id in _sparade_id(db, anv),
@@ -609,6 +681,7 @@ def _beslut_json(b: Beslut) -> dict:
         "ansvarig": b.ansvarig,
         "amne": amne_for(b.ansvarig),
         "beslutsdatum": b.beslutsdatum.isoformat() if b.beslutsdatum else None,
+        "planerat_beslut": b.planerat_beslut.isoformat() if b.planerat_beslut else None,
         "url": b.url,
     }
 
@@ -642,6 +715,7 @@ def api_detalj(beslut_id: int, db: Session = Depends(get_db)):
                 "forslag": p.forslag,
                 "beslutstyp": p.beslutstyp,
                 "utfall": p.utfall,
+                "reservationer": p.reservationer,
                 "voteringar": [
                     {
                         "avser": v.avser,
@@ -657,17 +731,3 @@ def api_detalj(beslut_id: int, db: Session = Depends(get_db)):
             for p in b.punkter
         ],
     }
-
-
-@app.get("/api/nyheter")
-def api_nyheter(kategori: str = "", db: Session = Depends(get_db)):
-    villkor = [Nyhet.kategori == kategori] if kategori in KATEGORIER else []
-    poster = db.scalars(select(Nyhet).where(*villkor).order_by(Nyhet.publicerad.desc().nulls_last()).limit(50)).all()
-    return [
-        {
-            "avsandare": n.avsandare, "kategori": n.kategori, "typ": n.typ, "titel": n.titel,
-            "url": n.url, "sammanfattning": n.sammanfattning,
-            "publicerad": n.publicerad.isoformat() + "Z" if n.publicerad else None,
-        }
-        for n in poster
-    ]

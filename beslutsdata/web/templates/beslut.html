@@ -2,7 +2,7 @@
 {% from "_makron.html" import rosttagg, partistapel %}
 {% block titel %}{{ beslut.titel }} – Politiska beslut{% endblock %}
 {% block innehall %}
-<a class="tillbaka" href="/beslut">← Alla beslut</a>
+{% if beslut.beslutsdatum %}<a class="tillbaka" href="/beslut">← Alla beslut</a>{% else %}<a class="tillbaka" href="/kommande">← Kommande beslut</a>{% endif %}
 <article class="panel">
   <div class="detaljhuvud">
     <div class="metarad">
@@ -20,7 +20,13 @@
     <dl class="fakta">
       <div><dt>Organ</dt><dd>{{ beslut.organ.namn }}</dd></div>
       <div><dt>Utskott</dt><dd>{{ beslut.ansvarig or '–' }}</dd></div>
-      <div><dt>Beslutad</dt><dd>{{ beslut.beslutsdatum|kort_datum if beslut.beslutsdatum else 'Ej beslutat' }}</dd></div>
+      {% if beslut.beslutsdatum %}
+      <div><dt>Beslutad</dt><dd>{{ beslut.beslutsdatum|kort_datum }}</dd></div>
+      {% elif beslut.planerat_beslut %}
+      <div><dt>Planerat beslut</dt><dd>{{ beslut.planerat_beslut|kort_datum }}</dd></div>
+      {% else %}
+      <div><dt>Status</dt><dd>Under beredning</dd></div>
+      {% endif %}
       {% if beslut.url %}<div><dt>Källa</dt><dd><a href="{{ beslut.url }}" rel="noopener" target="_blank">riksdagen.se</a></dd></div>{% endif %}
     </dl>
     {% if beslut.sammanfattning %}
@@ -29,8 +35,8 @@
   </div>
 
   <div class="panelhuvud" style="border-top: 1px solid var(--linje)">
-    <h2>Beslutspunkter</h2>
-    <div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>
+    <h2>{{ 'Beslutspunkter' if beslut.beslutsdatum else 'Utskottets förslag' }}</h2>
+    {% if vids %}<div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>{% endif %}
   </div>
   {% for p in beslut.punkter %}
   <section class="punkt">
@@ -39,6 +45,7 @@
     <p class="meta" style="margin: 0">
       {% if p.beslutstyp == 'acklamation' %}Avgjordes utan omröstning (acklamation){% elif p.beslutstyp %}{{ p.beslutstyp|capitalize }}{% endif %}
       {% if p.utfall %}· Vinnande förslag: {{ p.utfall }}{% endif %}
+      {% if p.reservationer %}{{ '· ' if p.beslutstyp or p.utfall }}{{ 'Reservationer' if beslut.beslutsdatum else 'Reservationer – väntad omröstning' }}: {% for r in p.reservationer.split(', ') %}<span class="partichip{{ ' mitt' if r == mitt_parti }}" title="{{ partinamn.get(r, r) }}">{{ r }}</span>{% endfor %}{% endif %}
     </p>
     {% for v in p.voteringar %}
     <div class="votering">

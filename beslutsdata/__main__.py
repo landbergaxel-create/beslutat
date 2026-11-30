@@ -3,7 +3,6 @@
     python -m beslutsdata initdb
     python -m beslutsdata kallor
     python -m beslutsdata import riksdagen --rm 2025/26 --max 20
-    python -m beslutsdata nyheter
     python -m beslutsdata uppdatera --dagar 30
     python -m beslutsdata serve
 """
@@ -25,9 +24,7 @@ def main() -> None:
     imp.add_argument("--tom", help="Till och med datum ÅÅÅÅ-MM-DD")
     imp.add_argument("--max", type=int, dest="max_antal", help="Max antal beslut")
 
-    sub.add_parser("nyheter", help="Hämta nyheter och pressmeddelanden (RSS)")
-
-    upd = sub.add_parser("uppdatera", help="Hämta nya beslut och nyheter (för schemalagd körning)")
+    upd = sub.add_parser("uppdatera", help="Hämta nya beslut och uppdatera kommande (för schemalagd körning)")
     upd.add_argument("--dagar", type=int, default=None,
                      help="Hämta beslut från de senaste N dagarna (standard: 365 om databasen är tom, annars 30)")
 
@@ -60,20 +57,12 @@ def main() -> None:
                 rm=args.rm, fran=args.fran, tom=args.tom, max_antal=args.max_antal,
             )
         print(f"Klart: {n} beslut importerade från {args.kalla}.")
-    elif args.kommando == "nyheter":
-        init_db()
-        from .nyheter import hamta_alla
-
-        with SessionLocal() as s:
-            for kod, n in hamta_alla(s).items():
-                print(f"{kod:22} {'misslyckades' if n < 0 else f'{n} nya'}")
     elif args.kommando == "uppdatera":
         from .uppdatering import uppdatera
 
         r = uppdatera(args.dagar)
-        print(f"Beslut: {r['beslut']} importerade/uppdaterade sedan {r['fran']}.")
-        for kod, antal in r["nyheter"].items():
-            print(f"Nyheter {kod}: {'misslyckades' if antal < 0 else f'{antal} nya'}")
+        print(f"Beslut: {r['beslut']} importerade/uppdaterade sedan {r['fran']}, "
+              f"{r['omhamtade']} ej beslutade omhämtade.")
     elif args.kommando == "serve":
         import uvicorn
 

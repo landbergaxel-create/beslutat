@@ -1,0 +1,50 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import stjarna, reservationstext, partichips %}
+{% block titel %}Kommande beslut – Politiska beslut{% endblock %}
+{% block innehall %}
+<div style="margin-bottom: 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">Kommande beslut</h1>
+  <p class="meta" style="margin: 0; max-width: 70ch">Betänkanden som riksdagen planerar att besluta om. När ett parti har reserverat sig mot utskottets förslag blir det normalt en omröstning i kammaren. Datumen kan flyttas.</p>
+</div>
+
+<nav class="filterrad" aria-label="Ämnen">
+  <span class="etikett">Ämnen</span>
+  {% for a in alla_amnen %}
+    {% set vald = a in amnen %}
+    <a class="chip {{ 'vald' if vald }}" aria-pressed="{{ 'true' if vald else 'false' }}"
+       href="{{ lank((amnen|reject('equalto', a)|list) if vald else amnen + [a]) }}">{{ a }}</a>
+  {% endfor %}
+  {% if amnen %}<a href="{{ lank([]) }}" style="font-size: 13px">Visa alla</a>{% endif %}
+</nav>
+
+{% for dag in dagar %}
+<section class="panel" style="margin-bottom: 20px" aria-labelledby="dag{{ loop.index }}">
+  <div class="panelhuvud">
+    <h2 id="dag{{ loop.index }}">{{ dag.rubrik }}</h2>
+    <span class="dampad" style="font-size: 13px">{{ dag.beslut|length }} {{ 'betänkande' if dag.beslut|length == 1 else 'betänkanden' }}</span>
+  </div>
+  {% for k in dag.beslut %}{% set b = k.b %}
+  <article class="beslutsrad">
+    <div class="text">
+      <div class="metarad" style="font-size: 12px">
+        {% if k.amne %}<span class="tagg">{{ k.amne }}</span>{% endif %}
+        <span class="mono">{{ b.beteckning }}</span>
+        <span>· {{ b.ansvarig or '' }}</span>
+      </div>
+      <h3><a href="/beslut/{{ b.id }}">{{ b.titel }}</a></h3>
+      {% if b.sammanfattning %}<p>{{ b.sammanfattning|utdrag(240) }}</p>{% endif %}
+    </div>
+    <div class="rostning">
+      <div class="inner">
+        <div class="fraga">{{ reservationstext(k) }}</div>
+        {% if k.reservationer %}<div class="partirad">Reservationer: {{ partichips(k.reservationer, mitt_parti) }}</div>{% endif %}
+      </div>
+      {{ stjarna(b, sparade, anv) }}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="panel tom">{% if amnen %}Inga planerade beslut inom de valda ämnena. <a href="{{ lank([]) }}">Visa alla</a>{% else %}Inga planerade beslut just nu.{% endif %}</div>
+{% endfor %}
+{% endblock %}
