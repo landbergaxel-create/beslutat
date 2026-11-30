@@ -21,6 +21,7 @@
       <a href="/" class="{{ 'aktiv' if aktiv == 'start' }}">Start</a>
       <a href="/beslut" class="{{ 'aktiv' if aktiv == 'beslut' }}">Beslut</a>
       <a href="/kommande" class="{{ 'aktiv' if aktiv == 'kommande' }}">Kommande</a>
+      <a href="/statistik" class="{{ 'aktiv' if aktiv == 'statistik' }}">Statistik</a>
       {% if anv %}<a href="/profil#sparade" class="{{ 'aktiv' if aktiv == 'profil' }}">Sparade</a>{% endif %}
     </nav>
     <form class="toppsok" method="get" action="/beslut" role="search">

@@ -16,6 +16,7 @@ regioner, ska kunna läggas till som egna moduler.
 - Konton: registrering, inloggning och utloggning (lösenorden hashas med scrypt, sessionen ligger i en signerad cookie)
 - Profil med sparade inställningar: mina ämnen, "mitt parti" (visas som blå/orange tagg vid varje röstning), standardsortering och antal per sida
 - Sparade beslut (★) och möjlighet att radera sitt konto
+- Statistik (`/statistik`): pajdiagram över hur varje parti röstar, staplar för vinnande sida, frånvaro, röster mot partilinjen och "ensam mot alla", värmekartor över vilka partier som röstar lika och hur de röstar per ämne, samt listor över det som sticker ut. Kan filtreras på riksmöte och ämne.
 - JSON-API: `/api/beslut`, `/api/beslut/{id}` och `/api/kommande`
 
 ## Kom igång
@@ -76,6 +77,7 @@ beslutsdata/
   importer.py        Sparar normaliserad data i databasen
   amnen.py           Ämnen -> utskott
   uppdatering.py     Hämtar nytt och uppdaterar ej fattade beslut
+  statistik.py       Beräkningar för statistiksidan
   kallor/
     base.py          Gränssnitt + dataklasser som alla källor översätter till
     riksdagen.py     Riksdagens API

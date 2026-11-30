@@ -498,6 +498,63 @@ def api_kommande(db: Session = Depends(get_db)):
     ]
 
 
+# --- Statistik -------------------------------------------------------------
+
+# Sekventiell skala (en nyans, ljus -> mörk) för värmekartor 0–100 %.
+VARMESKALA = ["#F1F5FD", "#D6E2FA", "#B4CBF4", "#92B1EC", "#6F97E3", "#1F5FD1"]
+
+
+def _varme(pct: float | None) -> dict:
+    if pct is None:
+        return {"bg": "transparent", "text": "var(--dampad)"}
+    steg = min(len(VARMESKALA) - 1, int(pct / 100 * len(VARMESKALA)))
+    return {"bg": VARMESKALA[steg], "text": "#FFFFFF" if steg == len(VARMESKALA) - 1 else "#18202E"}
+
+
+def _ring(delar: list[tuple[str, float | None]]) -> list[dict]:
+    """Ringdiagram: cirkelns omkrets är 100, start klockan 12, 2 px mellanrum."""
+    delar = [(k, v) for k, v in delar if v]
+    segment, start = [], 0.0
+    for klass, pct in delar:
+        langd = max(pct - (0.9 if len(delar) > 1 else 0), 0.1)
+        segment.append({"klass": klass, "dash": f"{langd:.2f} {100 - langd:.2f}", "offset": f"{25 - start:.2f}"})
+        start += pct
+    return segment
+
+
+@app.get("/statistik")
+def statistik_sida(request: Request, period: str = "", amne: str = "", parti: str = "",
+                   db: Session = Depends(get_db), anv=Depends(inloggad)):
+    from ..statistik import statistik
+
+    perioder = db.scalars(
+        select(Beslut.period).where(Beslut.period.is_not(None), Beslut.beslutsdatum.is_not(None))
+        .distinct().order_by(Beslut.period.desc())
+    ).all()
+    period = period if period in perioder else ""
+    amne = amne if amne in AMNEN else ""
+    markerat = parti if parti in PARTIER else (anv.installning("mitt_parti") if anv and "parti" not in request.query_params else "")
+
+    data = statistik(db, period or None, amne or None)
+    pp = data["per_parti"]
+    return visa(
+        request, "statistik.html", anv,
+        aktiv="statistik",
+        d=data,
+        period=period, amne=amne, markerat=markerat,
+        perioder=perioder, alla_amnen=_amnen_i_databasen(db), partier=PARTIER,
+        ringar={r["parti"]: _ring([("ja", r["ja_pct"]), ("nej", r["nej_pct"]), ("avstar", r["avstar_pct"])]) for r in pp},
+        vinnande=sorted(pp, key=lambda r: -(r["vinnande_pct"] or 0)),
+        franvaro=sorted(pp, key=lambda r: -(r["franvaro_pct"] or 0)),
+        avvikelse=sorted(pp, key=lambda r: -(r["avvikelse_pct"] or 0)),
+        ensam_staplar=sorted(data["ensam_per_parti"], key=lambda r: -r["antal"]),
+        max_franvaro=max([r["franvaro_pct"] or 0 for r in pp] + [1]),
+        max_avvikelse=max([r["avvikelse_pct"] or 0 for r in pp] + [1]),
+        max_ensam=max([r["antal"] for r in data["ensam_per_parti"]] + [1]),
+        varme=_varme,
+    )
+
+
 # --- Detaljsida --------------------------------------------------------------
 
 @app.get("/beslut/{beslut_id}")

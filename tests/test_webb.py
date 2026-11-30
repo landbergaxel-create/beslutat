@@ -200,3 +200,32 @@ def test_kommande_detaljsida_och_mitt_parti(klient):
 def test_nyheter_borttagna(klient):
     assert klient.get("/nyheter").status_code == 404
     assert klient.get("/api/nyheter").status_code == 404
+
+
+def test_statistik(klient):
+    sida = klient.get("/statistik").text
+    for rubrik in ("Hur partierna röstar", "På den vinnande sidan", "Vilka partier röstar lika?",
+                   "Jämnaste omröstningarna", "Ett parti mot alla andra", "Splittrade partier"):
+        assert rubrik in sida
+    assert 'class="ring"' in sida
+    # Testdatan: UbU30 har 4 omröstningar
+    assert "<strong>4</strong>" in sida
+    assert 'class="ringkort markerad"' not in sida
+    assert 'class="ringkort markerad"' in klient.get("/statistik?parti=C").text
+    assert "Inga omröstningar matchar" in klient.get("/statistik?amne=Utrikes").text
+    assert klient.get("/statistik?period=hack&amne=hack&parti=hack").status_code == 200
+
+
+def test_statistik_berakningar(importerad):
+    from beslutsdata.statistik import berakna
+
+    d = berakna(importerad)
+    s = next(r for r in d["per_parti"] if r["parti"] == "S")
+    m = next(r for r in d["per_parti"] if r["parti"] == "M")
+    assert d["antal_voteringar"] == 4
+    assert s["antal"] == 4 and m["antal"] == 4
+    assert d["samstammighet"][("M", "KD")] == 100.0
+    assert d["samstammighet"][("S", "M")] == d["samstammighet"][("M", "S")]
+    # Jämnaste omröstningen i UbU30 var vinstutdelningen, 199–148.
+    assert (d["jamnaste"][0]["ja"], d["jamnaste"][0]["nej"]) == (199, 148)
+    assert all(0 <= (r["vinnande_pct"] or 0) <= 100 for r in d["per_parti"])
