@@ -62,7 +62,7 @@ def main() -> None:
 
         r = uppdatera(args.dagar)
         print(f"Beslut: {r['beslut']} importerade/uppdaterade sedan {r['fran']}, "
-              f"{r['omhamtade']} ej beslutade omhämtade.")
+              f"{r['omhamtade']} ej beslutade omhämtade, {r['personer']} ledamöter uppdaterade.")
     elif args.kommando == "serve":
         import uvicorn
 

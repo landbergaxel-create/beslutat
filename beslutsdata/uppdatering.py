@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, or_, select
 
 from .db import SessionLocal, init_db
-from .importer import kor_import
+from .importer import berika_personer, kor_import
 from .kallor import KALLOR
 from .models import Beslut
 
@@ -45,7 +45,14 @@ def uppdatera(dagar: int | None = None) -> dict:
             )
         ).all()
         omhamtade = kor_import(s, riksdagen, beteckningar=list(ej_beslutade)) if ej_beslutade else 0
-    return {"fran": fran, "beslut": nya, "omhamtade": omhamtade}
+
+        # 3. Bilder, födelseår och status för ledamöterna.
+        try:
+            personer = berika_personer(s, "riksdagen", riksdagen.hamta_personer())
+        except Exception:  # noqa: BLE001 – personuppgifterna är inte kritiska
+            log.exception("Kunde inte hämta ledamotsuppgifter")
+            personer = 0
+    return {"fran": fran, "beslut": nya, "omhamtade": omhamtade, "personer": personer}
 
 
 def starta_bakgrundsjobb(intervall_timmar: float = 6) -> threading.Thread:

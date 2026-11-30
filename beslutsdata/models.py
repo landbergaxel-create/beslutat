@@ -51,6 +51,10 @@ class Person(Base):
     namn: Mapped[str] = mapped_column(String(200))
     parti: Mapped[str | None] = mapped_column(String(20))
     valkrets: Mapped[str | None] = mapped_column(String(200))
+    fodd_ar: Mapped[int | None] = mapped_column(Integer)
+    kon: Mapped[str | None] = mapped_column(String(20))
+    bild_url: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str | None] = mapped_column(String(100))  # "Tjänstgörande riksdagsledamot" m.fl.
 
 
 class Beslut(Base):

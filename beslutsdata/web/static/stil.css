@@ -277,3 +277,40 @@ legend { font-weight: 500; font-size: 14px; margin-bottom: 6px; }
   .statlista li { padding: 12px 16px; }
   .stapelrad { grid-template-columns: 100px minmax(0, 1fr) 80px; gap: 8px; }
 }
+
+/* --- Ledamöter & partier --- */
+.portratt { border-radius: 6px; object-fit: cover; background: var(--gra-ljus); flex: none; display: block; }
+.portratt.tomt { display: inline-block; }
+.tabell .rad.ledrad { grid-template-columns: minmax(220px, 1.4fr) minmax(140px, 1fr) 170px 140px 110px; }
+.tabell .rad.ledrad.mitt { background: var(--bla-ljus); }
+.ledamotcell { display: flex; align-items: center; gap: 12px; }
+.minimatare { display: inline-block; vertical-align: middle; width: 70px; height: 8px; border-radius: 4px; background: var(--linje-svag); margin-right: 8px; overflow: hidden; }
+.minimatare span { display: block; height: 100%; background: var(--bla); }
+.tabell .rad.rostrad { grid-template-columns: 112px minmax(0, 1fr) 150px 140px; }
+.ledamothuvud { display: flex; gap: 20px; align-items: center; padding: 20px 24px; margin-bottom: 20px; flex-wrap: wrap; }
+.ledamothuvud h1 { font-size: 28px; }
+.ringrad { display: flex; align-items: center; gap: 28px; padding: 20px 24px; flex-wrap: wrap; }
+.ringrad .ring { width: 150px; height: 150px; }
+.ringsiffror { display: grid; grid-template-columns: repeat(2, minmax(100px, auto)); gap: 10px 28px; margin: 0; }
+.ringsiffror dt { font-size: 12px; color: var(--dampad); }
+.ringsiffror dd { margin: 0; font-size: 22px; font-weight: 600; }
+.ringsiffror small { font-size: 13px; font-weight: 400; color: var(--dampad); }
+.ring circle.seg-franvarande { stroke: #D5DAE3; }
+.ruta.franv { background: #D5DAE3; }
+.spar.staplad { display: flex; gap: 2px; }
+.spar.staplad span { display: block; height: 100%; }
+.spar.staplad span:last-child { border-radius: 0 4px 4px 0; }
+.del-ja { background: var(--bla); } .del-nej { background: var(--orange); } .del-avstar { background: #A7B0C4; } .del-franv { background: #D5DAE3; }
+.stapelrad .namn a { color: var(--text); }
+.partigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.partikort { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px; color: var(--text); text-align: center; font-size: 13px; }
+.partikort:hover { border-color: var(--bla); text-decoration: none; color: var(--text); }
+.partikort.markerad { border-color: var(--bla); background: var(--bla-ljus); }
+.partikort .ring { width: 120px; height: 120px; margin-bottom: 6px; }
+.partikort .namn { font-weight: 600; font-size: 16px; }
+.ledamotsgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px; padding: 12px; }
+.ledamotskort { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 8px; color: var(--text); font-size: 13px; }
+.ledamotskort:hover { background: var(--yta-2); text-decoration: none; color: var(--text); }
+.ledamotskort > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ledamotskort .namn { font-weight: 600; font-size: 14px; }
+.ledamotskort .mono { font-size: 11px; }

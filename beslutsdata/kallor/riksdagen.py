@@ -160,6 +160,28 @@ class Riksdagen(Kalla):
                 return
             sida += 1
 
+    def hamta_personer(self) -> dict[str, dict]:
+        """Uppgifter om alla ledamöter, nyckel = intressent_id."""
+        data = self._get("/personlista/", {"rdlstatus": "samtliga"})["personlista"]
+        resultat = {}
+        for p in _lista(data.get("person")):
+            if not p.get("intressent_id"):
+                continue
+            try:
+                fodd = int(p.get("fodd_ar") or 0) or None
+            except ValueError:
+                fodd = None
+            resultat[p["intressent_id"]] = {
+                # Nuvarande parti och valkrets (tomt för den som lämnat riksdagen)
+                **({"parti": p["parti"]} if p.get("parti") else {}),
+                **({"valkrets": p["valkrets"]} if p.get("valkrets") else {}),
+                "fodd_ar": fodd,
+                "kon": p.get("kon") or None,
+                "bild_url": p.get("bild_url_192") or None,
+                "status": p.get("status") or None,
+            }
+        return resultat
+
     def _lista_beteckningar(self, beteckningar: list[str]) -> Iterator[dict]:
         for b in beteckningar:
             rm, _, bet = b.partition(":")

@@ -207,9 +207,9 @@ def berakna(db: Session, period: str | None = None, amne: str | None = None) -> 
         "samstammighet": samstammighet,
         "per_amne": per_amne,
         "jamnaste": jamnaste,
-        "ensam": ensam[:10],
+        "ensam": ensam,
         "ensam_per_parti": [{"parti": p, "antal": ensam_per_parti[p]} for p in PARTIER],
-        "splittrade": splittrade[:10],
+        "splittrade": splittrade,
     }
 
 

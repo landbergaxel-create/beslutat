@@ -229,3 +229,41 @@ def test_statistik_berakningar(importerad):
     # Jämnaste omröstningen i UbU30 var vinstutdelningen, 199–148.
     assert (d["jamnaste"][0]["ja"], d["jamnaste"][0]["nej"]) == (199, 148)
     assert all(0 <= (r["vinnande_pct"] or 0) <= 100 for r in d["per_parti"])
+
+
+def test_ledamoter(klient, importerad):
+    from beslutsdata.ledamoter import berakna_alla
+    from beslutsdata.models import Person
+
+    # Testdatan saknar status – markera två som tjänstgörande.
+    personer = importerad.scalars(select(Person).order_by(Person.id)).all()
+    personer[0].status = "Tjänstgörande riksdagsledamot"
+    personer[1].status = "Tjänstgörande riksdagsledamot"
+    importerad.commit()
+
+    assert "2 ledamöter" in klient.get("/ledamoter").text
+    assert "349 ledamöter" in klient.get("/ledamoter?visa=alla").text
+    assert "Inga ledamöter matchar" in klient.get("/ledamoter?visa=alla&q=finnsinte").text
+    assert klient.get("/ledamoter?visa=alla&parti=V").text.count('class="rad ledrad') == 21
+
+    stat = berakna_alla(importerad)
+    assert all(v["antal"] == 4 for v in stat.values())
+    # Partilösa kan inte rösta mot "sitt parti".
+    partilosa = [p.id for p in personer if p.parti == "-"]
+    assert partilosa and all(stat[pid]["avvikelser"] == 0 for pid in partilosa)
+    # Någon C-ledamot röstade mot partiet i UbU30 (se statistiken "splittrade").
+    assert sum(stat[p.id]["avvikelser"] for p in personer if p.parti == "C") >= 1
+
+    p = personer[0]
+    sida = klient.get(f"/ledamot/{p.id}").text
+    assert p.namn in sida and "Senaste röster" in sida and "Röstade mot sitt parti" in sida
+    assert klient.get("/ledamot/999999").status_code == 404
+
+
+def test_partier(klient):
+    assert "Centerpartiet" in klient.get("/partier").text
+    sida = klient.get("/parti/c").text  # gemener fungerar också
+    assert "Röstar oftast som" in sida and "Ensam mot alla andra partier" in sida
+    assert klient.get("/parti/XX").status_code == 404
+    # Partinamnen i beslutets röstningstabell länkar till partisidan.
+    assert 'href="/parti/S"' in klient.get("/beslut/1").text

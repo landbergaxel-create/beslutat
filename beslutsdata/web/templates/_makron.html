@@ -1,6 +1,6 @@
 {% macro rosttagg(parti, rost) -%}
   {%- if parti and rost -%}
-  <span class="rost rost-{{ rost|lower }}" title="{{ partinamn.get(parti, parti) }} röstade {{ rost|lower }}">{{ parti }} · {{ 'AVSTOD' if rost == 'Avstår' else rost|upper }}</span>
+  <span class="rost rost-{{ rost|lower }}" title="{{ partinamn.get(parti, parti) }} röstade {{ rost|lower }}">{{ (parti ~ ' · ') if parti != '-' }}{{ 'AVSTOD' if rost == 'Avstår' else rost|upper }}</span>
   {%- endif -%}
 {%- endmacro %}
 
@@ -37,4 +37,36 @@
 
 {% macro partichips(partier, mitt_parti) -%}
   {%- for p in partier %}<span class="partichip{{ ' mitt' if p == mitt_parti }}" title="{{ partinamn.get(p, p) }}">{{ p }}</span>{% endfor -%}
+{%- endmacro %}
+
+{% macro stapelrad(namn, varde, max, text, markerad, href=none) -%}
+  <div class="stapelrad{{ ' markerad' if markerad }}" title="{{ namn }}: {{ text }}">
+    <span class="namn">{% if href %}<a href="{{ href }}">{{ namn }}</a>{% else %}{{ namn }}{% endif %}{% if markerad %} <small>(valt)</small>{% endif %}</span>
+    <span class="spar"><span class="fyllning" style="width: {{ (100 * (varde or 0) / (max or 1))|round(1) }}%"></span></span>
+    <span class="varde">{{ text }}</span>
+  </div>
+{%- endmacro %}
+
+{% macro procent(v) -%}{{ '–' if v is none else (v|round|int ~ ' %') }}{%- endmacro %}
+
+{% macro voteringslank(v) -%}
+  <a href="/beslut/{{ v.beslut_id }}">{{ v.titel }}</a>
+  <span class="dampad">{% if v.rubrik and v.rubrik != v.titel %}{{ v.rubrik }} · {% endif %}<span class="mono">{{ v.beteckning }}</span>{% if v.datum %} · {{ v.datum|kort_datum }}{% endif %}</span>
+{%- endmacro %}
+
+{% macro ring(segment, tal, text, etikett) -%}
+  <svg viewBox="0 0 42 42" class="ring" role="img" aria-label="{{ etikett }}">
+    <circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--linje-svag)" stroke-width="6"/>
+    {% for sgm in segment %}<circle cx="21" cy="21" r="15.9155" fill="none" class="seg-{{ sgm.klass }}" stroke-width="6" stroke-dasharray="{{ sgm.dash }}" stroke-dashoffset="{{ sgm.offset }}"><title>{{ {'ja':'Ja','nej':'Nej','avstar':'Avstår','franvarande':'Frånvarande'}[sgm.klass] }}</title></circle>{% endfor %}
+    <text x="21" y="21" class="ringtal">{{ tal }}</text>
+    <text x="21" y="26.5" class="ringtext">{{ text }}</text>
+  </svg>
+{%- endmacro %}
+
+{% macro portratt(p, storlek=40) -%}
+  {%- if p.bild_url -%}
+  <img class="portratt" src="{{ p.bild_url }}" alt="" width="{{ storlek }}" height="{{ (storlek * 1.25)|int }}" loading="lazy">
+  {%- else -%}
+  <span class="portratt tomt" style="width: {{ storlek }}px; height: {{ (storlek * 1.25)|int }}px" aria-hidden="true"></span>
+  {%- endif -%}
 {%- endmacro %}

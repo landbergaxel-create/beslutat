@@ -4,14 +4,14 @@ from __future__ import annotations
 import math
 import os
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -29,6 +29,7 @@ from ..models import (
     Anvandare,
     Beslut,
     Beslutspunkt,
+    Person,
     Rost,
     SparatBeslut,
     Votering,
@@ -552,6 +553,124 @@ def statistik_sida(request: Request, period: str = "", amne: str = "", parti: st
         max_avvikelse=max([r["avvikelse_pct"] or 0 for r in pp] + [1]),
         max_ensam=max([r["antal"] for r in data["ensam_per_parti"]] + [1]),
         varme=_varme,
+    )
+
+
+# --- Ledamöter och partier ----------------------------------------------------
+
+def _ar_aktiv(p: Person) -> bool:
+    return "tjänstgörande" in (p.status or "").lower()
+
+
+@app.get("/ledamoter")
+def ledamoter(request: Request, q: str = "", parti: str = "", valkrets: str = "", sortering: str = "namn",
+              urval: str = Query("aktiva", alias="visa"), db: Session = Depends(get_db), anv=Depends(inloggad)):
+    from ..ledamoter import alla
+
+    stat = alla(db)
+    personer = db.scalars(select(Person).where(Person.id.in_(list(stat)))).all()
+    valkretsar = sorted({p.valkrets for p in personer if p.valkrets})
+    rader = [
+        {"p": p, "s": stat[p.id], "aktiv": _ar_aktiv(p)}
+        for p in personer
+        if (urval == "alla" or _ar_aktiv(p))
+        and (not parti or p.parti == parti)
+        and (not valkrets or p.valkrets == valkrets)
+        and (not q or q.lower() in p.namn.lower())
+    ]
+    sorteringar = {
+        "namn": ("Namn", lambda r: r["p"].namn.split()[-1] + " " + r["p"].namn),
+        "narvaro": ("Lägst närvaro", lambda r: (r["s"]["narvaro_pct"] or 0)),
+        "avvikelser": ("Flest röster mot partiet", lambda r: -r["s"]["avvikelser"]),
+        "antal": ("Flest omröstningar", lambda r: -r["s"]["antal"]),
+    }
+    sortering = sortering if sortering in sorteringar else "namn"
+    rader.sort(key=sorteringar[sortering][1])
+    return visa(
+        request, "ledamoter.html", anv,
+        aktiv="ledamoter", rader=rader, q=q, parti=parti, valkrets=valkrets, visa_val=urval,
+        sortering=sortering, sorteringar={k: v[0] for k, v in sorteringar.items()},
+        partier=PARTIER, valkretsar=valkretsar, mitt_parti=anv.installning("mitt_parti") if anv else "",
+    )
+
+
+@app.get("/ledamot/{person_id}")
+def ledamot(person_id: int, request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    from ..ledamoter import alla, roster_for
+
+    person = db.get(Person, person_id)
+    if person is None:
+        raise HTTPException(404, "Ledamoten finns inte")
+    s = alla(db).get(person.id)
+    roster = roster_for(db, person)
+    amnen: dict[str, Counter] = defaultdict(Counter)
+    for r in roster:
+        if r["amne"]:
+            amnen[r["amne"]][r["rost"]] += 1
+    tot = s["antal"] if s else 0
+    return visa(
+        request, "ledamot.html", anv,
+        aktiv="ledamoter", person=person, s=s, aktiv_ledamot=_ar_aktiv(person),
+        alder=(date.today().year - person.fodd_ar) if person.fodd_ar else None,
+        ringdata=_ring([(k, 100 * s[n] / tot) for k, n in (("ja", "ja"), ("nej", "nej"), ("avstar", "avstar"), ("franvarande", "franvarande"))]) if tot else [],
+        avvikelser=[r for r in roster if r["avviker"]],
+        som_parti=Counter(r["parti"] for r in roster if r["parti"]).most_common(),
+        senaste=roster[:25],
+        amnen=sorted(
+            ({"amne": a, "antal": sum(c.values()), "ja": c["Ja"], "nej": c["Nej"], "avstar": c["Avstår"], "franv": c["Frånvarande"]}
+             for a, c in amnen.items()),
+            key=lambda x: -x["antal"],
+        ),
+    )
+
+
+@app.get("/partier")
+def partier_sida(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    from ..ledamoter import alla
+    from ..statistik import statistik
+
+    data = statistik(db)
+    stat = alla(db)
+    aktiva = Counter(p.parti for p in db.scalars(select(Person).where(Person.id.in_(list(stat)))) if _ar_aktiv(p))
+    kort = [{**r, "ledamoter": aktiva.get(r["parti"], 0),
+             "ring": _ring([("ja", r["ja_pct"]), ("nej", r["nej_pct"]), ("avstar", r["avstar_pct"])])}
+            for r in data["per_parti"]]
+    return visa(request, "partier.html", anv, aktiv="partier", kort=kort,
+                mitt_parti=anv.installning("mitt_parti") if anv else "")
+
+
+@app.get("/parti/{kod}")
+def parti_sida(kod: str, request: Request, period: str = "", db: Session = Depends(get_db), anv=Depends(inloggad)):
+    from ..ledamoter import alla
+    from ..statistik import statistik
+
+    kod = kod.upper()
+    if kod not in PARTIER:
+        raise HTTPException(404, "Partiet finns inte")
+    perioder = db.scalars(
+        select(Beslut.period).where(Beslut.period.is_not(None), Beslut.beslutsdatum.is_not(None))
+        .distinct().order_by(Beslut.period.desc())
+    ).all()
+    period = period if period in perioder else ""
+    data = statistik(db, period or None)
+    r = next(x for x in data["per_parti"] if x["parti"] == kod)
+    stat = alla(db)
+    ledamoter_i_partiet = sorted(
+        ({"p": p, "s": stat[p.id]} for p in db.scalars(select(Person).where(Person.id.in_(list(stat)), Person.parti == kod))
+         if _ar_aktiv(p)),
+        key=lambda x: (-x["s"]["avvikelser"], x["p"].namn),
+    )
+    return visa(
+        request, "parti.html", anv,
+        aktiv="partier", kod=kod, r=r, d=data, period=period, perioder=perioder,
+        ringdata=_ring([("ja", r["ja_pct"]), ("nej", r["nej_pct"]), ("avstar", r["avstar_pct"])]),
+        nara=sorted(({"parti": b, "pct": data["samstammighet"][(kod, b)]} for b in PARTIER if b != kod),
+                    key=lambda x: -(x["pct"] or 0)),
+        amnen=sorted(({"amne": a["amne"], "antal": a["antal"], "pct": a["partier"][kod]} for a in data["per_amne"]),
+                     key=lambda x: -(x["pct"] or 0)),
+        ensam=[e for e in data["ensam"] if e["parti"] == kod][:10],
+        splittrade=[s for s in data["splittrade"] if s["parti"] == kod][:10],
+        ledamoter=ledamoter_i_partiet,
     )
 
 

@@ -1,0 +1,20 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import ring, procent %}
+{% block titel %}Partier – Politiska beslut{% endblock %}
+{% block innehall %}
+<div style="margin-bottom: 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">Partier</h1>
+  <p class="meta" style="margin: 0">Hur riksdagspartierna röstar. Välj ett parti för att se mer.</p>
+</div>
+<div class="partigrid">
+  {% for r in kort %}
+  <a class="panel partikort{{ ' markerad' if r.parti == mitt_parti }}" href="/parti/{{ r.parti }}">
+    {{ ring(r.ring, procent(r.ja_pct), 'ja', partinamn[r.parti] ~ ': ja ' ~ procent(r.ja_pct)) }}
+    <span class="namn">{{ partinamn[r.parti] }}</span>
+    <span class="dampad">{{ r.ledamoter }} ledamöter</span>
+    <span class="mono dampad">På vinnande sida {{ procent(r.vinnande_pct) }}</span>
+  </a>
+  {% endfor %}
+</div>
+<p class="meta" style="margin-top: 16px"><span class="ruta ja"></span>Ja <span class="ruta nej" style="margin-left: 10px"></span>Nej <span class="ruta avstar" style="margin-left: 10px"></span>Avstår – andel av partiets röster i omröstningarna.</p>
+{% endblock %}

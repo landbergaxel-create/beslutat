@@ -25,6 +25,10 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 _NYA_KOLUMNER = [
     ("beslut", "planerat_beslut", "DATE"),
     ("beslutspunkt", "reservationer", "VARCHAR(200)"),
+    ("person", "fodd_ar", "INTEGER"),
+    ("person", "kon", "VARCHAR(20)"),
+    ("person", "bild_url", "TEXT"),
+    ("person", "status", "VARCHAR(100)"),
 ]
 
 

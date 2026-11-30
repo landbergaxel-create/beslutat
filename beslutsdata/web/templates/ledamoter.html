@@ -1,0 +1,51 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import portratt, procent %}
+{% block titel %}Ledamöter – Politiska beslut{% endblock %}
+{% block innehall %}
+<div style="margin-bottom: 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">Ledamöter</h1>
+  <p class="meta" style="margin: 0; max-width: 78ch">Hur varje riksdagsledamot har röstat i de omröstningar som finns i databasen: närvaro och hur ofta hen röstat emot sitt eget parti.</p>
+</div>
+
+<form class="filterrad" method="get" action="/ledamoter">
+  <label class="sr" for="lq">Sök namn</label>
+  <input id="lq" type="search" name="q" value="{{ q }}" placeholder="Sök på namn" style="flex: 1 1 220px">
+  <label>Parti
+    <select name="parti"><option value="">Alla</option>{% for p in partier %}<option value="{{ p }}" {{ 'selected' if p == parti }}>{{ partinamn[p] }}</option>{% endfor %}</select>
+  </label>
+  <label>Valkrets
+    <select name="valkrets"><option value="">Alla</option>{% for v in valkretsar %}<option value="{{ v }}" {{ 'selected' if v == valkrets }}>{{ v }}</option>{% endfor %}</select>
+  </label>
+  <label>Sortera
+    <select name="sortering">{% for k, n in sorteringar.items() %}<option value="{{ k }}" {{ 'selected' if k == sortering }}>{{ n }}</option>{% endfor %}</select>
+  </label>
+  <label>Visa
+    <select name="visa"><option value="aktiva" {{ 'selected' if visa_val != 'alla' }}>Nuvarande ledamöter</option><option value="alla" {{ 'selected' if visa_val == 'alla' }}>Även tidigare och ersättare</option></select>
+  </label>
+  <button class="knapp liten">Visa</button>
+</form>
+
+<section class="panel" aria-labelledby="antal">
+  <div class="panelhuvud"><h2 id="antal">{{ rader|length }} {{ 'ledamot' if rader|length == 1 else 'ledamöter' }}</h2></div>
+  <div class="tabell">
+    <div class="rad huvudrad ledrad">
+      <div class="cell">Ledamot</div><div class="cell">Valkrets</div><div class="cell">Närvaro</div><div class="cell">Röster mot partiet</div><div class="cell">Omröstningar</div>
+    </div>
+    {% for r in rader %}{% set p = r.p %}
+    <div class="rad ledrad{{ ' mitt' if p.parti == mitt_parti }}">
+      <div class="cell ledamotcell">
+        {{ portratt(p, 36) }}
+        <span><a href="/ledamot/{{ p.id }}" style="font-weight: 500; color: var(--text)">{{ p.namn }}</a>
+        <span class="dampad" style="display: block; font-size: 12px">{{ partinamn.get(p.parti, p.parti) }}{% if not r.aktiv %} · {{ p.status or 'Tidigare' }}{% endif %}</span></span>
+      </div>
+      <div class="cell dampad" style="font-size: 13px">{{ p.valkrets or '–' }}</div>
+      <div class="cell"><span class="minimatare"><span style="width: {{ r.s.narvaro_pct or 0 }}%"></span></span><span class="mono">{{ procent(r.s.narvaro_pct) }}</span></div>
+      <div class="cell mono">{{ r.s.avvikelser }}</div>
+      <div class="cell mono dampad">{{ r.s.antal }}</div>
+    </div>
+    {% else %}
+    <p class="tom">Inga ledamöter matchar.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

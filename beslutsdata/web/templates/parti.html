@@ -1,0 +1,87 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import ring, procent, stapelrad, voteringslank, portratt, rosttagg %}
+{% block titel %}{{ partinamn[kod] }} – Politiska beslut{% endblock %}
+{% block innehall %}
+<a class="tillbaka" href="/partier">← Alla partier</a>
+<div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 16px">
+  <h1 style="font-size: 28px">{{ partinamn[kod] }} <span class="mono dampad" style="font-size: 16px">({{ kod }})</span></h1>
+  <form class="filterrad" method="get" style="margin: 0">
+    <label>Riksmöte
+      <select name="period" onchange="this.form.submit()"><option value="">Alla</option>{% for p in perioder %}<option value="{{ p }}" {{ 'selected' if p == period }}>{{ p }}</option>{% endfor %}</select>
+    </label>
+    <noscript><button class="knapp liten">Visa</button></noscript>
+  </form>
+</div>
+
+<div class="nyckeltal">
+  <div class="panel tal"><span class="etikett">Omröstningar</span><strong>{{ r.antal }}</strong></div>
+  <div class="panel tal"><span class="etikett">På vinnande sida</span><strong>{{ procent(r.vinnande_pct) }}</strong></div>
+  <div class="panel tal"><span class="etikett">Frånvaro</span><strong>{{ (r.franvaro_pct|round(1) ~ ' %') if r.franvaro_pct is not none else '–' }}</strong></div>
+  <div class="panel tal"><span class="etikett">Röster mot partilinjen</span><strong>{{ r.avvikare }}</strong></div>
+</div>
+
+<div class="statgrid">
+  <section class="panel sektion" aria-labelledby="sa">
+    <div class="panelhuvud">
+      <h2 id="sa">Så röstar partiet</h2>
+      <div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span><span><span class="ruta avstar"></span>Avstår</span></div>
+    </div>
+    <div class="ringrad">
+      {{ ring(ringdata, procent(r.ja_pct), 'ja', 'Ja ' ~ r.ja ~ ', nej ' ~ r.nej ~ ', avstår ' ~ r.avstar) }}
+      <dl class="ringsiffror">
+        <div><dt>Ja</dt><dd>{{ r.ja }} <small>({{ procent(r.ja_pct) }})</small></dd></div>
+        <div><dt>Nej</dt><dd>{{ r.nej }} <small>({{ procent(r.nej_pct) }})</small></dd></div>
+        <div><dt>Avstår</dt><dd>{{ r.avstar }} <small>({{ procent(r.avstar_pct) }})</small></dd></div>
+      </dl>
+    </div>
+  </section>
+  <section class="panel sektion" aria-labelledby="nara">
+    <div class="panelhuvud"><h2 id="nara">Röstar oftast som</h2></div>
+    <p class="beskrivning">Andel omröstningar där {{ kod }} röstade likadant som det andra partiet.</p>
+    <div class="staplar">
+      {% for n in nara %}{{ stapelrad(partinamn[n.parti], n.pct, 100, procent(n.pct), false, '/parti/' ~ n.parti) }}{% endfor %}
+    </div>
+  </section>
+</div>
+
+{% if amnen %}
+<section class="panel sektion" aria-labelledby="amn">
+  <div class="panelhuvud"><h2 id="amn">Ja till utskottets förslag, per ämne</h2></div>
+  <p class="beskrivning">Andel omröstningar inom ämnet där partiet röstade ja. Ämnen med minst tre omröstningar.</p>
+  <div class="staplar">
+    {% for a in amnen %}{{ stapelrad(a.amne ~ ' (' ~ a.antal ~ ')', a.pct, 100, procent(a.pct), false, '/statistik?amne=' ~ a.amne|urlencode) }}{% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="statgrid">
+  <section class="panel sektion" aria-labelledby="ens">
+    <div class="panelhuvud"><h2 id="ens">Ensam mot alla andra partier</h2></div>
+    <ol class="statlista">
+      {% for v in ensam %}<li>{{ voteringslank(v) }}<span>{{ rosttagg(kod, v.rost) }} <span class="dampad">– alla andra partier tvärtom</span></span></li>
+      {% else %}<li class="dampad">{{ partinamn[kod] }} har inte stått ensamt mot alla andra i urvalet.</li>{% endfor %}
+    </ol>
+  </section>
+  <section class="panel sektion" aria-labelledby="spl">
+    <div class="panelhuvud"><h2 id="spl">När partiet var splittrat</h2></div>
+    <ol class="statlista">
+      {% for v in splittrade %}<li>{{ voteringslank(v) }}<span>{{ v.avvikare }} {{ 'ledamot' if v.avvikare == 1 else 'ledamöter' }} röstade inte {{ v.position|lower }} som partiet</span></li>
+      {% else %}<li class="dampad">Partiet har röstat enigt i alla omröstningar i urvalet.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+
+<section class="panel sektion" aria-labelledby="led">
+  <div class="panelhuvud"><h2 id="led">Ledamöter ({{ ledamoter|length }})</h2><a href="/ledamoter?parti={{ kod }}&sortering=avvikelser" style="font-size: 14px">Sortera och filtrera →</a></div>
+  <div class="ledamotsgrid">
+    {% for l in ledamoter %}
+    <a class="ledamotskort" href="/ledamot/{{ l.p.id }}">
+      {{ portratt(l.p, 48) }}
+      <span><span class="namn">{{ l.p.namn }}</span>
+      <span class="dampad">{{ l.p.valkrets or '' }}</span>
+      <span class="mono dampad">Närvaro {{ procent(l.s.narvaro_pct) }} · Mot partiet {{ l.s.avvikelser }}</span></span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

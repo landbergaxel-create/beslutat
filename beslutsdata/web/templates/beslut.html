@@ -63,7 +63,7 @@
         <tbody>
         {% for r in tab %}
           <tr class="{{ 'mitt' if r.parti == mitt_parti }}">
-            <td>{{ partinamn.get(r.parti, r.parti) }}{% if r.parti == mitt_parti %} <small class="dampad">(ditt parti)</small>{% endif %}</td>
+            <td>{% if r.parti in ['S','SD','M','V','C','KD','MP','L'] %}<a href="/parti/{{ r.parti }}" style="color: inherit">{{ partinamn.get(r.parti, r.parti) }}</a>{% else %}{{ partinamn.get(r.parti, r.parti) }}{% endif %}{% if r.parti == mitt_parti %} <small class="dampad">(ditt parti)</small>{% endif %}</td>
             <td>{{ r['Ja'] }}</td><td>{{ r['Nej'] }}</td><td>{{ r['Avstår'] }}</td><td>{{ r['Frånvarande'] }}</td>
             <td><span class="rost rost-{{ r.majoritet|lower }}">{{ 'AVSTOD' if r.majoritet == 'Avstår' else r.majoritet|upper }}</span></td>
           </tr>

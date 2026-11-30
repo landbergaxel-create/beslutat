@@ -42,10 +42,12 @@ class _PersonCache:
             p = Person(kalla=self.kalla, extern_id=extern_id, namn=namn)
             self.s.add(p)
             self.cache[extern_id] = p
-        # Behåll senaste kända uppgifter.
+        # Nya personer får uppgifterna från rösten. Nuvarande parti och valkrets
+        # sätts sedan från Riksdagens personlista (berika_personer), eftersom
+        # omröstningarna inte importeras i tidsordning.
         p.namn = namn or p.namn
-        p.parti = parti or p.parti
-        p.valkrets = valkrets or p.valkrets
+        p.parti = p.parti or parti
+        p.valkrets = p.valkrets or valkrets
         return p
 
 
@@ -105,6 +107,19 @@ def spara_beslut(
             punkt.voteringar.append(_bygg_votering(v, personer))
         beslut.punkter.append(punkt)
     return beslut
+
+
+def berika_personer(s: Session, kalla: str, uppgifter: dict[str, dict]) -> int:
+    """Fyller i födelseår, kön, bild och status för personer som finns i databasen."""
+    antal = 0
+    for p in s.scalars(select(Person).where(Person.kalla == kalla)):
+        u = uppgifter.get(p.extern_id)
+        if u:
+            for falt, varde in u.items():
+                setattr(p, falt, varde)
+            antal += 1
+    s.commit()
+    return antal
 
 
 def kor_import(s: Session, kalla: Kalla, **alternativ) -> int:

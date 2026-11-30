@@ -1,0 +1,88 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import portratt, procent, ring, rosttagg %}
+{% block titel %}{{ person.namn }} – Politiska beslut{% endblock %}
+{% block innehall %}
+<a class="tillbaka" href="/ledamoter">← Alla ledamöter</a>
+<section class="panel ledamothuvud">
+  {{ portratt(person, 120) }}
+  <div>
+    <h1>{{ person.namn }}</h1>
+    <p class="meta" style="margin: 4px 0 0">
+      {% if person.parti %}<a href="/parti/{{ person.parti }}">{{ partinamn.get(person.parti, person.parti) }}</a>{% endif %}
+      {% if person.valkrets %} · {{ person.valkrets }}{% endif %}
+      {% if alder %} · {{ alder }} år{% endif %}
+    </p>
+    {% if person.status %}<p class="meta" style="margin: 4px 0 0">{{ person.status }}</p>{% endif %}
+    {% if som_parti|length > 1 %}<p class="meta" style="margin: 4px 0 0">Har bytt partitillhörighet. Röster i databasen: {% for p, n in som_parti %}{{ partinamn.get(p, p) }} ({{ n }}){{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+    <p style="margin: 10px 0 0; font-size: 13px"><a href="https://www.riksdagen.se/sv/ledamoter-och-partier/ledamot/_{{ person.extern_id }}" rel="noopener" target="_blank">Ledamotens sida på riksdagen.se</a></p>
+  </div>
+</section>
+
+{% if s %}
+<div class="nyckeltal">
+  <div class="panel tal"><span class="etikett">Omröstningar</span><strong>{{ s.antal }}</strong></div>
+  <div class="panel tal"><span class="etikett">Närvaro</span><strong>{{ procent(s.narvaro_pct) }}</strong></div>
+  <div class="panel tal"><span class="etikett">Röstade som partiet</span><strong>{{ procent(s.med_partiet_pct) }}</strong></div>
+  <div class="panel tal"><span class="etikett">Röster mot partiet</span><strong>{{ s.avvikelser }}</strong></div>
+</div>
+
+<div class="statgrid">
+  <section class="panel sektion" aria-labelledby="sa">
+    <div class="panelhuvud">
+      <h2 id="sa">Så har {{ person.namn.split()[0] }} röstat</h2>
+      <div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span><span><span class="ruta avstar"></span>Avstår</span><span><span class="ruta franv"></span>Frånvarande</span></div>
+    </div>
+    <div class="ringrad">
+      {{ ring(ringdata, procent(s.narvaro_pct), 'närvaro', 'Ja ' ~ s.ja ~ ', nej ' ~ s.nej ~ ', avstår ' ~ s.avstar ~ ', frånvarande ' ~ s.franvarande) }}
+      <dl class="ringsiffror">
+        <div><dt>Ja</dt><dd>{{ s.ja }}</dd></div>
+        <div><dt>Nej</dt><dd>{{ s.nej }}</dd></div>
+        <div><dt>Avstår</dt><dd>{{ s.avstar }}</dd></div>
+        <div><dt>Frånvarande</dt><dd>{{ s.franvarande }}</dd></div>
+      </dl>
+    </div>
+  </section>
+  <section class="panel sektion" aria-labelledby="amn">
+    <div class="panelhuvud"><h2 id="amn">Per ämne</h2></div>
+    <div class="staplar">
+      {% for a in amnen %}
+      <div class="stapelrad" title="{{ a.amne }}: ja {{ a.ja }}, nej {{ a.nej }}, avstår {{ a.avstar }}, frånvarande {{ a.franv }}">
+        <span class="namn">{{ a.amne }}</span>
+        <span class="spar staplad">
+          {% for k, n in [('ja', a.ja), ('nej', a.nej), ('avstar', a.avstar), ('franv', a.franv)] %}{% if n %}<span class="del-{{ k }}" style="width: {{ 100 * n / a.antal }}%"></span>{% endif %}{% endfor %}
+        </span>
+        <span class="varde">{{ a.antal }} st</span>
+      </div>
+      {% else %}<p class="dampad">Inga omröstningar.</p>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="panel sektion" aria-labelledby="mot">
+  <div class="panelhuvud"><h2 id="mot">Röstade mot sitt parti ({{ avvikelser|length }})</h2></div>
+  <ol class="statlista">
+    {% for r in avvikelser %}
+    <li><a href="/beslut/{{ r.beslut_id }}">{{ r.titel }}</a>
+      <span class="dampad">{% if r.rubrik %}{{ r.rubrik }} · {% endif %}<span class="mono">{{ r.beteckning }}</span> · {{ r.datum|kort_datum }}</span>
+      <span>Röstade {{ rosttagg(r.parti, r.rost) }} – partiet röstade {{ r.linje|lower }}</span></li>
+    {% else %}<li class="dampad">{{ person.namn.split()[0] }} har röstat som sitt parti i alla omröstningar i databasen.</li>{% endfor %}
+  </ol>
+</section>
+
+<section class="panel sektion" aria-labelledby="sen">
+  <div class="panelhuvud"><h2 id="sen">Senaste röster</h2></div>
+  <div class="tabell">
+    {% for r in senaste %}
+    <div class="rad rostrad">
+      <div class="cell mono dampad">{{ r.datum }}</div>
+      <div class="cell titel"><a href="/beslut/{{ r.beslut_id }}">{{ r.titel }}</a><div class="dampad">{{ r.rubrik or '' }}</div></div>
+      <div class="cell">{% if r.rost == 'Frånvarande' %}<span class="rost rost-frånvarande">FRÅNVARANDE</span>{% else %}{{ rosttagg(r.parti, r.rost) }}{% endif %}</div>
+      <div class="cell dampad" style="font-size: 12px">{% if r.avviker %}<strong style="color: var(--orange-mork)">Mot partiet</strong>{% elif r.vann is not none %}{{ 'Vinnande sida' if r.vann else 'Förlorande sida' }}{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<div class="panel tom">Inga omröstningar för den här personen i databasen.</div>
+{% endif %}
+{% endblock %}
