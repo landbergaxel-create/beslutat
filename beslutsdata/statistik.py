@@ -10,6 +10,7 @@ import re
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -21,6 +22,23 @@ PARTIER = ["S", "SD", "M", "V", "C", "KD", "MP", "L"]
 OVANTAT_PCT = 30  # partipar som röstar lika i mindre än så här stor andel räknas som oväntade
 # (i praktiken par från olika block – inom blocken ligger samstämmigheten över 40 %)
 POSITIONER = ["Ja", "Nej", "Avstår"]
+
+# Regeringspartierna per period. Fylls på när en ny regering tillträder.
+# Regeringen Kristersson (M, KD, L) tillträdde 18 okt 2022 och satt kvar som
+# övergångsregering efter valet 2026.
+REGERINGAR = [
+    {"fran": date(2022, 10, 18), "partier": ("M", "KD", "L"), "namn": "M, KD och L"},
+]
+MIN_AMNE = 3  # minsta antal omröstningar för att ett ämne ska visas
+
+
+def regering(datum) -> dict | None:
+    """Regeringen som satt vid ett visst datum."""
+    aktuell = None
+    for r in REGERINGAR:
+        if datum and datum >= r["fran"]:
+            aktuell = r
+    return aktuell
 
 
 @dataclass
@@ -39,6 +57,18 @@ class VoteringInfo:
     franvarande: int
     partier: dict[str, dict[str, int]] = field(default_factory=dict)  # parti -> {rost: antal}
     _pos: dict = field(default_factory=dict, repr=False)
+
+    def regeringslinje(self) -> str | None:
+        """Det som flest av regeringspartierna röstade, om de var eniga eller hade en klar majoritet."""
+        r = regering(self.datum)
+        if not r:
+            return None
+        pos = Counter(self.position(p) for p in r["partier"])
+        pos.pop(None, None)
+        if not pos:
+            return None
+        (forsta, n), *resten = pos.most_common()
+        return None if resten and resten[0][1] == n else forsta
 
     @property
     def vinnare(self) -> str:
@@ -237,7 +267,69 @@ def berakna(db: Session, period: str | None = None, amne: str | None = None) -> 
     sedda = set()
     ovantade = [o for o in ovantade if (k := (o["beslut_id"], o["par"])) not in sedda and not sedda.add(k)]
 
+    # --- Med regeringen: hur ofta partiet röstar som regeringspartierna, totalt och per ämne
+    med_reg = {p: [0, 0] for p in PARTIER}
+    med_reg_amne: dict[str, dict[str, list[int]]] = defaultdict(lambda: {p: [0, 0] for p in PARTIER})
+    forlorade = []
+    for v in voteringar:
+        linje = v.regeringslinje()
+        if not linje:
+            continue
+        for p in PARTIER:
+            egen = v.position(p)
+            if not egen:
+                continue
+            for raknare in (med_reg[p], med_reg_amne[v.amne][p] if v.amne else None):
+                if raknare is not None:
+                    raknare[0] += egen == linje
+                    raknare[1] += 1
+        if linje != v.vinnare and linje in ("Ja", "Nej"):
+            mot = [p for p in PARTIER if v.position(p) and v.position(p) != linje]
+            forlorade.append(kort(v, linje=linje, mot=", ".join(mot)))
+    forlorade.sort(key=lambda f: (f["datum"] is None, f["datum"]), reverse=True)
+    regering_nu = regering(max((v.datum for v in voteringar if v.datum), default=None))
+    regeringspartier = set(regering_nu["partier"]) if regering_nu else set()
+    med_regeringen = [{"parti": p, "pct": _andel(*med_reg[p]), "antal": med_reg[p][1],
+                       "i_regeringen": p in regeringspartier} for p in PARTIER]
+    med_regeringen_amne = []
+    for a in AMNEN:
+        rad = med_reg_amne.get(a)
+        if not rad or max(n for _, n in rad.values()) < MIN_AMNE:
+            continue
+        med_regeringen_amne.append({"amne": a, "antal": max(n for _, n in rad.values()),
+                                    "partier": {p: _andel(*rad[p]) if rad[p][1] >= MIN_AMNE else None for p in PARTIER}})
+    # Ämnen där oppositionspartierna oftast/mest sällan röstar med regeringen
+    hojdpunkter = []
+    for p in PARTIER:
+        if p in regeringspartier:
+            continue
+        varden = [(r["partier"][p], r["amne"]) for r in med_regeringen_amne if r["partier"][p] is not None]
+        if len(varden) >= 2:
+            hogst, lagst = max(varden), min(varden)
+            if hogst[0] - lagst[0] >= 20:
+                hojdpunkter.append({"parti": p, "hogst": hogst, "lagst": lagst, "spann": hogst[0] - lagst[0]})
+    hojdpunkter.sort(key=lambda h: -h["spann"])
+
+    # --- Vem röstar med vem, per ämne
+    lika_amne: dict[str, dict] = {}
+    for a, vs in per_amne_vot.items():
+        if len(vs) < MIN_AMNE:
+            continue
+        lika_amne[a] = {}
+        for x in PARTIER:
+            for y in PARTIER:
+                par = [(v.position(x), v.position(y)) for v in vs]
+                par = [(i, j) for i, j in par if i and j]
+                lika_amne[a][(x, y)] = _andel(sum(1 for i, j in par if i == j), len(par)) if len(par) >= MIN_AMNE else None
+
     return {
+        "regering": regering_nu,
+        "med_regeringen": med_regeringen,
+        "med_regeringen_amne": med_regeringen_amne,
+        "regeringen_forlorade": forlorade,
+        "hojdpunkter": hojdpunkter,
+        "lika_amne": lika_amne,
+        "amnen_ordning": [a for a in AMNEN if a in lika_amne],
         "majoriteter": majoritetslista,
         "ovantade": ovantade,
         "antal_beslut": antal_beslut,

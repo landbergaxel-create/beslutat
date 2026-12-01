@@ -619,20 +619,18 @@ def statistik_sida(request: Request, period: str = "", amne: str = "", parti: st
 
     data = statistik(db, period or None, amne or None)
     pp = data["per_parti"]
+    jamfor = markerat or "S"
     return visa(
         request, "statistik.html", anv,
         aktiv="statistik",
         d=data,
-        period=period, amne=amne, markerat=markerat,
+        period=period, amne=amne, markerat=markerat, jamfor=jamfor,
         perioder=perioder, alla_amnen=_amnen_i_databasen(db), partier=PARTIER,
-        ringar={r["parti"]: _ring([("ja", r["ja_pct"]), ("nej", r["nej_pct"]), ("avstar", r["avstar_pct"])]) for r in pp},
-        vinnande=sorted(pp, key=lambda r: -(r["vinnande_pct"] or 0)),
+        med_regeringen=sorted(data["med_regeringen"], key=lambda r: (r["i_regeringen"], -(r["pct"] or 0))),
         franvaro=sorted(pp, key=lambda r: -(r["franvaro_pct"] or 0)),
         avvikelse=sorted(pp, key=lambda r: -(r["avvikelse_pct"] or 0)),
-        ensam_staplar=sorted(data["ensam_per_parti"], key=lambda r: -r["antal"]),
         max_franvaro=max([r["franvaro_pct"] or 0 for r in pp] + [1]),
         max_avvikelse=max([r["avvikelse_pct"] or 0 for r in pp] + [1]),
-        max_ensam=max([r["antal"] for r in data["ensam_per_parti"]] + [1]),
         varme=_varme,
         tillkannagivanden=tillkannagivanden(db, period or None, amne or None),
         max_majoritet=max([m["antal"] for m in data["majoriteter"]] + [1]),

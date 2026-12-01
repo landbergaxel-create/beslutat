@@ -16,7 +16,7 @@ regioner, ska kunna läggas till som egna moduler.
 - Konton: registrering, inloggning och utloggning (lösenorden hashas med scrypt, sessionen ligger i en signerad cookie)
 - Profil med sparade inställningar: mina ämnen, "mitt parti" (visas som blå/orange tagg vid varje röstning), standardsortering och antal per sida
 - Sparade beslut (★) och möjlighet att radera sitt konto
-- Statistik (`/statistik`): pajdiagram över hur varje parti röstar, staplar för vinnande sida, frånvaro, röster mot partilinjen och "ensam mot alla", värmekartor över vilka partier som röstar lika och hur de röstar per ämne, samt listor över det som sticker ut. Kan filtreras på riksmöte och ämne.
+- Statistik (`/statistik`): vilka partier som röstar med regeringen, totalt och ämne för ämne, vem ett valt parti röstar med per ämne, samt det som sticker ut: när regeringen förlorade, oväntade allianser, ett parti mot alla andra, jämnaste omröstningarna, splittrade partier och tillkännagivanden. Kan filtreras på riksmöte och ämne. Regeringspartierna per period står i `REGERINGAR` i `statistik.py` och ska fyllas på när en ny regering tillträder.
 - Ledamöter (`/ledamoter`, `/ledamot/{id}`): bild, parti, valkrets, närvaro, hur ledamoten röstat per ämne, alla gånger hen röstat mot sitt parti och de senaste rösterna. Sökbart och sorterbart.
 - Partier (`/partier`, `/parti/{kod}`): hur partiet röstar, vilka partier det oftast röstar som, ja per ämne, när det stått ensamt eller varit splittrat, samt dess ledamöter.
 - Dokument och fulltext: varje beslut har flikar för **Propositionen**, **Betänkandet**, **Debatten** och **Motioner**, med regeringens egen sammanfattning, kapitel och PDF:er.

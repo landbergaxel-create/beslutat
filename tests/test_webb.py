@@ -204,16 +204,28 @@ def test_nyheter_borttagna(klient):
 
 def test_statistik(klient):
     sida = klient.get("/statistik").text
-    for rubrik in ("Hur partierna röstar", "På den vinnande sidan", "Vilka partier röstar lika?",
-                   "Jämnaste omröstningarna", "Ett parti mot alla andra", "Splittrade partier"):
-        assert rubrik in sida
-    assert 'class="ring"' in sida
-    # Testdatan: UbU30 har 4 omröstningar
-    assert "<strong>4</strong>" in sida
-    assert 'class="ringkort markerad"' not in sida
-    assert 'class="ringkort markerad"' in klient.get("/statistik?parti=C").text
+    for rubrik in ("Vem röstar med regeringen?", "Med regeringen – ämne för ämne", "Vem röstar socialdemokraterna med?",
+                   "Regeringen förlorade", "Oväntade allianser", "Jämnaste omröstningarna", "Ett parti mot alla andra",
+                   "Splittrade partier", "Visa alla partipar"):
+        assert rubrik in sida, rubrik
+    # Nyckeltalen och ringdiagrammen är borttagna.
+    assert 'class="ring"' not in sida and "Hur partierna röstar" not in sida
+    c = klient.get("/statistik?parti=C").text
+    assert "Vem röstar centerpartiet med?" in c and 'class="partichip mitt" href="/statistik?parti=C' in c
     assert "Inga omröstningar matchar" in klient.get("/statistik?amne=Utrikes").text
     assert klient.get("/statistik?period=hack&amne=hack&parti=hack").status_code == 200
+
+
+def test_med_regeringen(importerad):
+    from beslutsdata.statistik import berakna
+
+    d = berakna(importerad)
+    assert d["regering"]["partier"] == ("M", "KD", "L")
+    pct = {r["parti"]: r["pct"] for r in d["med_regeringen"]}
+    assert pct["M"] == pct["KD"] == pct["L"] == 100.0
+    assert pct["SD"] > pct["V"]
+    assert any(r["amne"] == "Skola och forskning" for r in d["med_regeringen_amne"])
+    assert d["lika_amne"]["Skola och forskning"][("SD", "M")] is not None
 
 
 def test_statistik_berakningar(importerad):
