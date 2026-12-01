@@ -101,7 +101,8 @@ class Riksdagen(Kalla):
                 if self.paus:
                     time.sleep(self.paus)
                 return r.json()
-            except (httpx.TransportError, httpx.HTTPStatusError) as e:
+            except (httpx.TransportError, httpx.HTTPStatusError, ValueError) as e:
+                # ValueError: tomt eller trasigt JSON-svar, som API:t ibland ger tillfälligt.
                 if forsok == 3 or (
                     isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500
                 ):
@@ -151,6 +152,24 @@ class Riksdagen(Kalla):
             ))
         return TextData(sammanfattning=None, avsnitt=avsnitt)
 
+    def _propinfo(self, dok_id: str, rm: str, nr: str) -> tuple[str | None, str | None, date | None]:
+        """(departement, ansvarigt statsråd, datum) för en proposition eller skrivelse.
+        Statsrådet står i raden med departementet inom parentes, t.ex. "Nina Larsson (Utbildningsdepartementet)"."""
+        try:
+            data = self._get("/dokumentlista/", {"doktyp": "prop", "rm": rm, "bet": nr})["dokumentlista"]
+        except (httpx.HTTPError, ValueError, KeyError):
+            return None, None, None
+        dok = next((d for d in _lista(data.get("dokument")) if d.get("dok_id") == dok_id), None)
+        if not dok:
+            return None, None, None
+        departement = dok.get("organ") or None
+        statsrad = None
+        m = re.search(r"\n\s*([^\n(]{3,60}?)\s*\(([^)\n]*(?:departementet|Statsrådsberedningen))\)", dok.get("summary") or "")
+        if m:
+            statsrad = m.group(1).strip()
+            departement = departement or m.group(2)
+        return departement, statsrad, _datum(dok.get("datum"))
+
     def _dokument(self, dok_id: str, rm: str, bet: str, status: dict, beslutsdatum) -> list[DokumentData]:
         dokument: list[DokumentData] = []
         info = status.get("dokument") or {}
@@ -173,8 +192,11 @@ class Riksdagen(Kalla):
                 typ = rtyp
             else:
                 continue
+            departement = statsrad = datum = None
+            if typ in ("prop", "skr") and r.get("ref_dok_rm") and r.get("ref_dok_bet"):
+                departement, statsrad, datum = self._propinfo(rid, r["ref_dok_rm"], r["ref_dok_bet"])
             dokument.append(DokumentData(
-                extern_id=rid, typ=typ, beteckning=rbet,
+                extern_id=rid, typ=typ, beteckning=rbet, departement=departement, statsrad=statsrad, datum=datum,
                 titel=r.get("ref_dok_titel") or r.get("uppgift") or rid,
                 undertitel=r.get("ref_dok_subtitel") or None,
                 pdf_url=f"{BAS_URL}/dokument/{rid}.pdf",
@@ -293,6 +315,7 @@ class Riksdagen(Kalla):
                     beslutsdatum = _datum(akt.get("datum"))
         if beslutsdatum:
             planerat = None
+        uppgifter = {u.get("kod"): u.get("text") for u in _lista((status.get("dokuppgift") or {}).get("uppgift"))}
 
         forslag = _lista((status.get("dokutskottsforslag") or {}).get("utskottsforslag"))
 
@@ -333,6 +356,8 @@ class Riksdagen(Kalla):
             ansvarig=UTSKOTT.get(organ, organ) if (organ := info.get("organ") or dok.get("organ")) else None,
             beslutsdatum=beslutsdatum,
             planerat_beslut=planerat,
+            utfall=html_till_text(uppgifter.get("beslutssammanfattningusk")) or None,
+            kammarbeslut=html_till_text(uppgifter.get("rdbeslut")) or None,
             url=f"https://www.riksdagen.se/sv/dokument-och-lagar/dokument/betankande/_{dok_id.lower()}/",
             punkter=punkter,
             dokument=self._dokument(dok_id, rm, bet, status, beslutsdatum),

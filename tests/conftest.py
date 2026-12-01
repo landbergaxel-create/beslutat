@@ -24,6 +24,10 @@ def mock_riksdagen() -> httpx.Client:
 
     def hantera(request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path == "/dokumentlista/" and request.url.params.get("doktyp") == "prop":
+            if request.url.params.get("bet") == "292":
+                return httpx.Response(200, json=_las("dokumentlista_prop292.json"))
+            return httpx.Response(200, json={"dokumentlista": {"@traffar": "0"}})
         if path == "/dokumentlista/" and request.url.params.get("bet") == "JuU3":
             return httpx.Response(200, json=_las("dokumentlista_JuU3.json"))
         if path == "/dokumentlista/":

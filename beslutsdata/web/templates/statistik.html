@@ -148,6 +148,39 @@
   </section>
 </div>
 
+<section class="panel sektion" aria-labelledby="maj">
+  <div class="panelhuvud"><h2 id="maj">Vilka bildar majoritet?</h2></div>
+  <p class="beskrivning">Partierna på den vinnande sidan i varje omröstning – de vanligaste konstellationerna.</p>
+  <div class="staplar">
+    {% for m in d.majoriteter %}{{ stapelrad(m.partier, m.antal, max_majoritet, m.antal ~ ' st · ' ~ procent(m.pct), markerat and markerat in m.partier.split(', ')) }}{% endfor %}
+  </div>
+</section>
+
+<div class="statgrid">
+  <section class="panel sektion" aria-labelledby="ovant">
+    <div class="panelhuvud"><h2 id="ovant">Oväntade allianser</h2></div>
+    <p class="beskrivning">Två partier som annars sällan röstar lika (under 30 % av omröstningarna) men stod tillsammans mot minst två andra partier.</p>
+    <ol class="statlista">
+      {% for v in d.ovantade[:10] %}
+      <li>{{ voteringslank(v) }}<span><strong>{{ v.par }}</strong> <span class="dampad">(röstar lika i {{ procent(v.par_pct) }} annars)</span> – {{ 'vann' if v.vann else 'förlorade' }} tillsammans med {{ v.sida }}</span></li>
+      {% else %}<li class="dampad">Inga oväntade allianser i urvalet.</li>{% endfor %}
+    </ol>
+  </section>
+  <section class="panel sektion" aria-labelledby="tillk">
+    <div class="panelhuvud"><h2 id="tillk">Tillkännagivanden till regeringen</h2><span class="dampad" style="font-size: 13px">{{ tillkannagivanden|length }} st</span></div>
+    <p class="beskrivning">När riksdagen ger regeringen ett uppdrag – ofta på förslag från oppositionen.</p>
+    <ol class="statlista">
+      {% for t in tillkannagivanden[:12] %}
+      <li><a href="/beslut/{{ t.beslut_id }}">{{ t.rubrik or t.titel }}</a>
+        <span class="dampad"><span class="mono">{{ t.beteckning }}</span> · {{ t.datum|kort_datum }}{% if not t.omrostning %} · utan omröstning{% endif %}</span>
+        <span class="meta" style="font-size: 13px">{{ t.mening|truncate(160) }}</span>
+        {% if t.partier %}<span>Motioner från: {% for p in t.partier %}<span class="partichip{{ ' mitt' if p == markerat }}">{{ p }}</span>{% endfor %}</span>{% endif %}
+      </li>
+      {% else %}<li class="dampad">Inga tillkännagivanden i urvalet.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+
 <h2 style="font-size: 18px; margin: 28px 0 12px">Det här sticker ut</h2>
 <div class="statgrid tre">
   <section class="panel sektion" aria-labelledby="jamn">

@@ -29,6 +29,10 @@ _NYA_KOLUMNER = [
     ("person", "kon", "VARCHAR(20)"),
     ("person", "bild_url", "TEXT"),
     ("person", "status", "VARCHAR(100)"),
+    ("dokument", "departement", "VARCHAR(100)"),
+    ("dokument", "statsrad", "VARCHAR(100)"),
+    ("beslut", "utfall", "TEXT"),
+    ("beslut", "kammarbeslut", "TEXT"),
 ]
 
 

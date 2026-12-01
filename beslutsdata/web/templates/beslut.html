@@ -55,6 +55,37 @@
 </section>
 {% endmacro %}
 
+{% macro regelruta(r) %}
+<section class="faktaruta" aria-labelledby="fakta">
+  <div class="faktaruta-huvud">
+    <h2 id="fakta">Fakta ur dokumenten</h2>
+    <span class="ai-markering" title="Meningarna är hämtade ordagrant ur riksdagens sammanfattning och regeringens proposition.">Ordagranna utdrag</span>
+  </div>
+  <div class="faktagrid">
+    {% if r.ikraft %}
+    <div class="faktakort">
+      <h3>Börjar gälla</h3>
+      {% if r.forsta_ikraft %}<p class="stortdatum">{{ r.forsta_ikraft.isoformat()|datumtext }}</p>
+      {% elif r.ikraft[0].mening is search('regeringen bestämmer') %}<p class="stortdatum">Bestäms av regeringen</p>{% endif %}
+      <ul>{% for i in r.ikraft[:3] %}<li>{{ i.mening }}{{ kallank(i.avsnitt) }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if r.belopp %}
+    <div class="faktakort">
+      <h3>Kostnader och belopp</h3>
+      <ul>{% for b in r.belopp[:5] %}<li>{{ b.mening|markera_belopp }}{{ kallank(b.avsnitt) }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if r.remiss %}
+    <div class="faktakort bred">
+      <h3>Vad remissinstanserna sa <span class="dampad" style="text-transform: none; letter-spacing: 0; font-weight: 400">· {{ r.remiss_antal }} avsnitt i propositionen</span></h3>
+      <ul class="remissutdrag">{% for x in r.remiss[:4] %}<li><span class="meta">{{ x.avsnitt }} {{ x.rubrik|truncate(70) }}</span> {{ x.text }}{{ kallank(x.avsnitt) }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endmacro %}
+
 {% macro dokumentdel(d, rubrik) %}
   <div class="dokhuvud">
     <div>
@@ -128,7 +159,12 @@
       {% endif %}
     </div>
     <dl class="fakta">
-      <div><dt>Organ</dt><dd>{{ beslut.organ.namn }}</dd></div>
+      {% set fran = beslut.dokument|selectattr('departement')|first %}
+      {% if fran %}
+      <div><dt>Förslag från</dt><dd><a href="/regeringen#{{ fran.departement|slugga }}">{{ fran.departement }}</a>{% if fran.statsrad %} · {{ fran.statsrad }}{% endif %}</dd></div>
+      {% elif beslut.dokument|selectattr('typ', 'equalto', 'mot')|list %}
+      <div><dt>Förslag från</dt><dd>Ledamöternas motioner</dd></div>
+      {% endif %}
       <div><dt>Utskott</dt><dd>{{ beslut.ansvarig or '–' }}</dd></div>
       {% if beslut.beslutsdatum %}
       <div><dt>Beslutad</dt><dd>{{ beslut.beslutsdatum|kort_datum }}</dd></div>
@@ -155,8 +191,11 @@
     {% if beslut.sammanfattning %}
       {% for stycke in beslut.sammanfattning.split('\n\n') %}<p class="{{ 'ingress' if loop.first }}" style="{{ '' if loop.first else 'color: var(--text-2); max-width: 72ch' }}">{{ stycke }}</p>{% endfor %}
     {% endif %}
+    {% if beslut.utfall %}
+      <p class="utfallsrad"><span class="etikett">Utfall</span> {{ beslut.utfall }}{% if beslut.kammarbeslut and 'biföll utskottets förslag' not in beslut.kammarbeslut %} <strong>{{ beslut.kammarbeslut }}</strong>{% endif %}</p>
+    {% endif %}
     </div>
-    {% if analys %}{{ faktaruta(analys) }}{% endif %}
+    {% if analys %}{{ faktaruta(analys) }}{% elif regel %}{{ regelruta(regel) }}{% endif %}
     <div class="panelhuvud" style="border-top: 1px solid var(--linje); margin: 0 -24px; padding: 14px 24px">
       <h2>{{ 'Beslutspunkter' if beslut.beslutsdatum else 'Utskottets förslag' }}</h2>
       {% if vids %}<div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>{% endif %}
@@ -168,6 +207,7 @@
       <p class="meta" style="margin: 0">
         {% if p.beslutstyp == 'acklamation' %}Avgjordes utan omröstning (acklamation){% elif p.beslutstyp %}{{ p.beslutstyp|capitalize }}{% endif %}
         {% if p.utfall %}· Vinnande förslag: {{ p.utfall }}{% endif %}
+        {% if beslut.beslutsdatum and p.forslag and 'tillkännager' in p.forslag and (p.utfall or 'utskottet')|lower in ('utskottet', 'bifall') %}<span class="tillkmarke">Tillkännagivande till regeringen</span>{% endif %}
         {% if p.reservationer %}{{ '· ' if p.beslutstyp or p.utfall }}{{ 'Reservationer' if beslut.beslutsdatum else 'Reservationer – väntad omröstning' }}: {% for r in p.reservationer.split(', ') %}<span class="partichip{{ ' mitt' if r == mitt_parti }}" title="{{ partinamn.get(r, r) }}">{{ r }}</span>{% endfor %}{% endif %}
       </p>
       {% for v in p.voteringar %}
@@ -178,6 +218,10 @@
             <span class="mono"><span class="ja-text">Ja {{ v.ja }}</span> · <span class="nej-text">{{ v.nej }} Nej</span> · {{ v.avstar }} avstod · <span class="dampad">{{ v.franvarande }} frånv.</span></span>
           </div>
           {% if segment.get(v.id) %}{{ partistapel(segment[v.id]) }}{% endif %}
+          {% set tab0 = partitabeller.get(v.id) %}
+          {% if tab0 %}{% set vinnare = 'Ja' if v.ja >= v.nej else 'Nej' %}
+          <p class="majoritetsrad">Majoritet: {% for r in tab0 if r.majoritet == vinnare and r.parti != '-' %}<span class="partichip{{ ' mitt' if r.parti == mitt_parti }}">{{ r.parti }}</span>{% endfor %}</p>
+          {% endif %}
         </div>
         {% set tab = partitabeller.get(v.id) %}
         {% if tab %}

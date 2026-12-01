@@ -35,6 +35,7 @@ from ..models import (
     Dokument,
     Person,
     Rost,
+    Regelfakta,
     SparatBeslut,
     Tema,
     Textavsnitt,
@@ -159,6 +160,16 @@ def _datumtext(iso: str) -> str:
     return f"{d.day} {MANADER_LANGA[d.month - 1]} {d.year}"
 
 
+def _markera_belopp(mening: str) -> Markup:
+    """Fetstil på beloppen i en mening."""
+    from ..regelfakta import _BELOPP
+
+    return Markup(_BELOPP.sub(lambda m: f"<strong>{m.group(0)}</strong>", str(Markup.escape(mening))))
+
+
+mallar.env.filters["markera_belopp"] = _markera_belopp
+mallar.env.tests["search"] = lambda text, monster: bool(re.search(monster, text or ""))
+mallar.env.filters["slugga"] = lambda t: __import__("beslutsdata.analys", fromlist=["slug"]).slug(t or "")
 mallar.env.filters["kort_datum"] = _kort_datum
 mallar.env.filters["datumtext"] = _datumtext
 mallar.env.filters["textblock"] = _textblock
@@ -499,22 +510,29 @@ def _kommande_per_dag(beslut: list[Beslut]) -> list[dict]:
 
 
 def _ikraft(db: Session, amnen: list[str]) -> list[dict]:
-    """Beslut med ikraftträdande från 30 dagar bakåt och framåt, grupperade per månad."""
+    """Beslut som börjar gälla, från 30 dagar bakåt och framåt, grupperade per månad.
+    Datum från de regelbaserade faktan; en AI-analys går före om den finns."""
     from datetime import timedelta
 
-    fraga = (
+    fran = date.today() - timedelta(days=30)
+    villkor = [Beslut.ansvarig.in_(utskott_for(amnen))] if amnen else []
+    poster: dict[int, dict] = {}
+    for rf, b in db.execute(
+        select(Regelfakta, Beslut).join(Beslut, Beslut.id == Regelfakta.beslut_id)
+        .where(Regelfakta.forsta_ikraft >= fran, *villkor)
+    ).all():
+        poster[b.id] = {"b": b, "datum": rf.forsta_ikraft, "meningar": [r["mening"] for r in rf.ikraft[:1]]}
+    for a, b in db.execute(
         select(Analys, Beslut).join(Beslut, Beslut.id == Analys.beslut_id)
-        .where(Analys.status == "klar", Analys.forsta_ikraft >= date.today() - timedelta(days=30))
-        .order_by(Analys.forsta_ikraft, Beslut.beteckning)
-    )
-    if amnen:
-        fraga = fraga.where(Beslut.ansvarig.in_(utskott_for(amnen)))
+        .where(Analys.status == "klar", Analys.forsta_ikraft >= fran, *villkor)
+    ).all():
+        poster[b.id] = {"b": b, "datum": a.forsta_ikraft,
+                        "meningar": [i["beskrivning"] for i in a.data.get("ikrafttradande", [])[:2]]}
     manader: dict[tuple[int, int], dict] = {}
-    for a, b in db.execute(fraga.limit(300)).all():
-        d = a.forsta_ikraft
+    for p in sorted(poster.values(), key=lambda p: (p["datum"], p["b"].beteckning or "")):
+        d = p["datum"]
         m = manader.setdefault((d.year, d.month), {"rubrik": f"{MANADER_LANGA[d.month - 1].capitalize()} {d.year}", "beslut": []})
-        m["beslut"].append({"b": b, "amne": amne_for(b.ansvarig), "datum": d, "passerat": d < date.today(),
-                            "ikraft": a.data.get("ikrafttradande", []), "teman": a.data.get("teman", [])})
+        m["beslut"].append({**p, "amne": amne_for(p["b"].ansvarig), "passerat": d < date.today()})
     return list(manader.values())
 
 
@@ -589,7 +607,7 @@ def _ring(delar: list[tuple[str, float | None]]) -> list[dict]:
 @app.get("/statistik")
 def statistik_sida(request: Request, period: str = "", amne: str = "", parti: str = "",
                    db: Session = Depends(get_db), anv=Depends(inloggad)):
-    from ..statistik import statistik
+    from ..statistik import statistik, tillkannagivanden
 
     perioder = db.scalars(
         select(Beslut.period).where(Beslut.period.is_not(None), Beslut.beslutsdatum.is_not(None))
@@ -616,6 +634,8 @@ def statistik_sida(request: Request, period: str = "", amne: str = "", parti: st
         max_avvikelse=max([r["avvikelse_pct"] or 0 for r in pp] + [1]),
         max_ensam=max([r["antal"] for r in data["ensam_per_parti"]] + [1]),
         varme=_varme,
+        tillkannagivanden=tillkannagivanden(db, period or None, amne or None),
+        max_majoritet=max([m["antal"] for m in data["majoriteter"]] + [1]),
     )
 
 
@@ -735,6 +755,30 @@ def parti_sida(kod: str, request: Request, period: str = "", db: Session = Depen
         splittrade=[s for s in data["splittrade"] if s["parti"] == kod][:10],
         ledamoter=ledamoter_i_partiet,
     )
+
+
+# --- Regeringen: departement och statsråd ------------------------------------------
+
+@app.get("/regeringen")
+def regeringen(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    rader = db.execute(
+        select(Dokument.departement, Dokument.statsrad, Beslut)
+        .join(Beslut, Beslut.id == Dokument.beslut_id)
+        .where(Dokument.departement.is_not(None), Dokument.typ.in_(("prop", "skr")))
+        .order_by(Beslut.beslutsdatum.desc().nulls_first())
+    ).all()
+    departement: dict[str, dict] = {}
+    for dep, statsrad, b in rader:
+        d = departement.setdefault(dep, {"namn": dep, "statsrad": Counter(), "beslut": [], "kommande": 0})
+        if statsrad:
+            d["statsrad"][statsrad] += 1
+        if not any(x.id == b.id for x in d["beslut"]):
+            d["beslut"].append(b)
+            if not b.beslutsdatum:
+                d["kommande"] += 1
+    lista = sorted(departement.values(), key=lambda d: -len(d["beslut"]))
+    return visa(request, "regeringen.html", anv, aktiv="regeringen", departement=lista,
+                max_antal=max([len(d["beslut"]) for d in lista] + [1]))
 
 
 # --- Teman -------------------------------------------------------------------------
@@ -908,9 +952,11 @@ def detalj(beslut_id: int, request: Request, flik: str = "beslutet", db: Session
     vids = [v.id for p in beslut.punkter for v in p.voteringar]
     tabeller = _partisammanstallning(db, vids)
     analys = db.scalar(select(Analys).where(Analys.beslut_id == beslut.id, Analys.status == "klar"))
+    regel = db.scalar(select(Regelfakta).where(Regelfakta.beslut_id == beslut.id))
     return visa(
         request, "beslut.html", anv,
         analys=analys.data if analys else None,
+        regel=regel if regel and (regel.ikraft or regel.belopp or regel.remiss) else None,
         kalla=_kallankar(beslut),
         teman=[bt.tema for bt in beslut.teman],
         aktiv="beslut" if beslut.beslutsdatum else "kommande",

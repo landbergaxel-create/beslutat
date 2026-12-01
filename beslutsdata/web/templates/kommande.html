@@ -5,7 +5,7 @@
 <div style="margin-bottom: 16px">
   <h1 style="font-size: 26px; margin-bottom: 6px">Kommande beslut</h1>
   {% if vy == 'ikraft' %}
-  <p class="meta" style="margin: 0; max-width: 70ch">Beslut och nya lagar som börjar gälla. Datumen är utdragna med AI ur propositionerna – kontrollera mot källan via beslutet.</p>
+  <p class="meta" style="margin: 0; max-width: 70ch">Beslut och nya lagar som börjar gälla. Datumen hämtas ur riksdagens sammanfattning och propositionen – meningen de kommer från visas under varje beslut.</p>
   {% else %}
   <p class="meta" style="margin: 0; max-width: 70ch">Betänkanden som riksdagen planerar att besluta om. När ett parti har reserverat sig mot utskottets förslag blir det normalt en omröstning i kammaren. Datumen kan flyttas.</p>
   {% endif %}
@@ -32,7 +32,7 @@
   <div class="panelhuvud"><h2 id="m{{ loop.index }}">{{ m.rubrik }}</h2><span class="dampad" style="font-size: 13px">{{ m.beslut|length }} beslut</span></div>
   {% for k in m.beslut %}{% set b = k.b %}
   <article class="beslutsrad{{ ' passerat' if k.passerat }}">
-    <div class="datumkloss" aria-hidden="true"><strong>{{ k.datum.day }}</strong><span>{{ k.datum|kort_datum|truncate(8, true, '') }}</span></div>
+    <div class="datumkloss" aria-hidden="true"><strong>{{ k.datum.day }}</strong><span>{{ ['jan','feb','mar','apr','maj','jun','jul','aug','sep','okt','nov','dec'][k.datum.month - 1] }}</span></div>
     <div class="text">
       <div class="metarad" style="font-size: 12px">
         {% if k.amne %}<span class="tagg">{{ k.amne }}</span>{% endif %}
@@ -40,7 +40,7 @@
         <span>· {{ 'började gälla' if k.passerat else 'börjar gälla' }} {{ k.datum.isoformat()|datumtext }}</span>
       </div>
       <h3><a href="/beslut/{{ b.id }}">{{ b.titel }}</a></h3>
-      {% for i in k.ikraft[:2] %}<p>{{ i.beskrivning }}</p>{% endfor %}
+      {% for m in k.meningar %}<p>{{ m }}</p>{% endfor %}
     </div>
   </article>
   {% endfor %}

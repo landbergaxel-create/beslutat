@@ -77,6 +77,8 @@ class Beslut(Base):
     ansvarig: Mapped[str | None] = mapped_column(String(100), index=True)  # utskott/nämnd
     beslutsdatum: Mapped[date | None] = mapped_column(Date, index=True)  # när beslutet fattades
     planerat_beslut: Mapped[date | None] = mapped_column(Date, index=True)  # planerat datum, om ej fattat
+    utfall: Mapped[str | None] = mapped_column(Text)  # "Bifall till propositionen. Avslag på samtliga motionsyrkanden."
+    kammarbeslut: Mapped[str | None] = mapped_column(Text)  # "Kammaren biföll utskottets förslag."
     url: Mapped[str | None] = mapped_column(Text)
     uppdaterad: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -223,6 +225,8 @@ class Dokument(Base):
     webb_url: Mapped[str | None] = mapped_column(Text)
     sammanfattning: Mapped[str | None] = mapped_column(Text)
     text_hamtad: Mapped[bool] = mapped_column(Boolean, default=False)
+    departement: Mapped[str | None] = mapped_column(String(100), index=True)  # för propositioner/skrivelser
+    statsrad: Mapped[str | None] = mapped_column(String(100))  # ansvarigt statsråd
 
     beslut: Mapped[Beslut] = relationship(back_populates="dokument")
     avsnitt: Mapped[list["Textavsnitt"]] = relationship(
@@ -287,3 +291,18 @@ class Analys(Base):
     fel: Mapped[str | None] = mapped_column(Text)
 
     beslut: Mapped[Beslut] = relationship()
+
+
+class Regelfakta(Base):
+    """Fakta utvunna med fasta regler (regelfakta.py) – ordagranna utdrag, ingen AI."""
+
+    __tablename__ = "regelfakta"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    beslut_id: Mapped[int] = mapped_column(ForeignKey("beslut.id", ondelete="CASCADE"), unique=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    ikraft: Mapped[list] = mapped_column(JSON, default=list)
+    forsta_ikraft: Mapped[date | None] = mapped_column(Date, index=True)
+    belopp: Mapped[list] = mapped_column(JSON, default=list)
+    remiss: Mapped[list] = mapped_column(JSON, default=list)
+    remiss_antal: Mapped[int] = mapped_column(Integer, default=0)

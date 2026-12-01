@@ -22,7 +22,11 @@ regioner, ska kunna läggas till som egna moduler.
 - Dokument och fulltext: varje beslut har flikar för **Propositionen**, **Betänkandet**, **Debatten** och **Motioner**, med regeringens egen sammanfattning, kapitel och PDF:er.
   - Läsläge (`/dokument/{id}`): hela texten kapitel för kapitel, innehållsförteckning, sidnummer som öppnar rätt sida i PDF:en och sök i dokumentet med markerade träffar.
   - Sök (`/sok`): fulltextsökning med svensk ordlista i beslut, propositioner, betänkanden och debatter. Träffarna grupperas per beslut.
-- AI-förädling (kräver `ANTHROPIC_API_KEY`): för varje beslut plockas fakta ut ur propositionen och betänkandet:
+- Gratis förädling (ingen AI, inga kostnader):
+  - **Riksdagens metadata:** vilket departement och statsråd som lade fram propositionen, utfallet ("Bifall till propositionen") och kammarens beslut. Regeringen (`/regeringen`) visar förslagen per departement och statsråd.
+  - **Röstanalys** på statistiksidan: vilka partikonstellationer som bildar majoritet, oväntade allianser (två partier som sällan röstar lika men stod tillsammans) och tillkännagivanden till regeringen, med motionärernas partier. Beslutssidan märker tillkännagivanden och visar majoriteten vid varje omröstning.
+  - **Fakta ur dokumenten** (`regelfakta.py`): när beslutet börjar gälla, meningar med belopp ur konsekvensavsnittet och remissinstansernas synpunkter, allt ordagrant med länk till avsnittet. Datum som bara utredningen eller remissinstanserna nämner räknas inte, och "den dag som regeringen bestämmer" visas som det. Används på beslutssidan och i `/kommande?vy=ikraft`.
+- AI-förädling (kräver `ANTHROPIC_API_KEY`, ersätter de regelbaserade fakta där den finns): för varje beslut plockas fakta ut ur propositionen och betänkandet:
   - **teman** som är mer specifika än politikområdena (`/teman`, `/tema/{slug}`)
   - **när beslutet börjar gälla** (`/kommande?vy=ikraft`)
   - **ekonomiska konsekvenser** med belopp
@@ -48,6 +52,7 @@ Fler kommandon:
 
 ```bash
 python -m beslutsdata kallor                                   # lista datakällor
+python -m beslutsdata fakta --alla                              # räkna om regelbaserade fakta
 python -m beslutsdata import riksdagen --fran 2026-01-01        # allt sedan ett datum
 pytest                                                          # kör testerna (offline)
 TEST_DATABASE_URL=postgresql://... pytest                       # mot PostgreSQL
@@ -94,6 +99,7 @@ beslutsdata/
   ledamoter.py       Beräkningar per ledamot
   dokumenttext.py    Gör om Riksdagens dokument-HTML till avsnitt (både PDF-omvandlad och strukturerad)
   sok.py             Fulltextsökning och markering av träffar
+  regelfakta.py      Ikraftträdande, belopp och remissinstanser med fasta regler
   analys.py          AI-förädling: teman och fakta ur propositionerna
   kallor/
     base.py          Gränssnitt + dataklasser som alla källor översätter till
@@ -151,6 +157,12 @@ ska ligga kvar.
 
 Beslut som importerades innan dokumenten fanns får sina dokument successivt,
 40 beslut per uppdatering.
+
+## Gratis förädling
+
+Bakgrundsjobbet hämtar successivt om äldre beslut som saknar utfall och departement (40 per
+körning) och räknar fram regelbaserade fakta för beslut som saknar dem. Inget av det kostar
+något. Höj `VERSION` i `regelfakta.py` när reglerna ändras, så räknas alla beslut om.
 
 ## AI-förädling
 

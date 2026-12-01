@@ -33,6 +33,9 @@ def main() -> None:
     ana.add_argument("--beteckning", action="append", help="Bara dessa, t.ex. 2025/26:UbU30 (kan upprepas)")
     ana.add_argument("--om", action="store_true", help="Analysera om även redan analyserade")
 
+    fak = sub.add_parser("fakta", help="Räkna fram regelbaserade fakta (ikraftträdande, belopp, remiss) – gratis")
+    fak.add_argument("--alla", action="store_true", help="Räkna om alla beslut")
+
     srv = sub.add_parser("serve", help="Starta webbplatsen")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=int(__import__("os").environ.get("PORT", 8000)))
@@ -75,6 +78,12 @@ def main() -> None:
         with SessionLocal() as s:
             r = analysera_saknade(s, args.max_antal, args.beteckning, args.om)
         print(f"Klara: {r['klar']}, utan underlag: {r['tom']}, fel: {r['fel']}, avböjda: {r['vägrad']}")
+    elif args.kommando == "fakta":
+        init_db()
+        from .regelfakta import berakna_saknade
+
+        with SessionLocal() as s:
+            print(f"Fakta framräknade för {berakna_saknade(s, 100_000, args.alla)} beslut.")
     elif args.kommando == "serve":
         import uvicorn
 

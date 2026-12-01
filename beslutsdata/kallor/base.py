@@ -76,6 +76,8 @@ class DokumentData:
     datum: date | None = None
     pdf_url: str | None = None
     webb_url: str | None = None
+    departement: str | None = None
+    statsrad: str | None = None
     hamta_text: Callable[[], TextData] | None = None
 
 
@@ -90,6 +92,8 @@ class BeslutData:
     ansvarig: str | None = None
     beslutsdatum: date | None = None
     planerat_beslut: date | None = None
+    utfall: str | None = None
+    kammarbeslut: str | None = None
     url: str | None = None
     punkter: list[PunktData] = field(default_factory=list)
     dokument: list[DokumentData] = field(default_factory=list)

@@ -87,7 +87,7 @@ def spara_beslut(
 
     for falt in (
         "typ", "titel", "beteckning", "sammanfattning", "period",
-        "ansvarig", "beslutsdatum", "planerat_beslut", "url",
+        "ansvarig", "beslutsdatum", "planerat_beslut", "utfall", "kammarbeslut", "url",
     ):
         setattr(beslut, falt, getattr(data, falt))
 
@@ -124,6 +124,9 @@ def _spara_dokument(s: Session, beslut: Beslut, dokument: list[DokumentData]) ->
         d.ordning = i
         for falt in ("typ", "titel", "beteckning", "undertitel", "datum", "pdf_url", "webb_url"):
             setattr(d, falt, getattr(dd, falt))
+        for falt in ("departement", "statsrad"):  # skriv inte över med tomt
+            if getattr(dd, falt):
+                setattr(d, falt, getattr(dd, falt))
         if not d.text_hamtad and dd.hamta_text is not None:
             try:
                 t = dd.hamta_text()
@@ -160,8 +163,12 @@ def kor_import(s: Session, kalla: Kalla, **alternativ) -> int:
     organ = hamta_eller_skapa_organ(s, kalla.organ)
     personer = _PersonCache(s, kalla.kod)
     antal = 0
+    from .regelfakta import berakna as berakna_fakta
+
     for data in kalla.hamta(**alternativ):
-        spara_beslut(s, kalla.kod, organ, data, personer)
+        beslut = spara_beslut(s, kalla.kod, organ, data, personer)
+        s.flush()
+        berakna_fakta(s, beslut)
         s.commit()  # committa löpande så att ett avbrott inte förlorar allt
         antal += 1
         log.info("Sparade %s %s", data.beteckning, data.titel)

@@ -6,6 +6,7 @@ ledamöter röstade (Ja, Nej eller Avstår). Frånvarande räknas inte.
 """
 from __future__ import annotations
 
+import re
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -17,6 +18,8 @@ from .amnen import AMNEN, amne_for, utskott_for
 from .models import Beslut, Beslutspunkt, Rost, Votering
 
 PARTIER = ["S", "SD", "M", "V", "C", "KD", "MP", "L"]
+OVANTAT_PCT = 30  # partipar som röstar lika i mindre än så här stor andel räknas som oväntade
+# (i praktiken par från olika block – inom blocken ligger samstämmigheten över 40 %)
 POSITIONER = ["Ja", "Nej", "Avstår"]
 
 
@@ -198,7 +201,45 @@ def berakna(db: Session, period: str | None = None, amne: str | None = None) -> 
     sedda = set()
     splittrade = [s for s in splittrade if (k := (s["beslut_id"], s["parti"])) not in sedda and not sedda.add(k)]
 
+    # --- Majoriteter: vilka partier stod på den vinnande sidan?
+    majoriteter = Counter()
+    for v in voteringar:
+        pos = {p: v.position(p) for p in PARTIER if v.position(p)}
+        vinnare = tuple(p for p in PARTIER if pos.get(p) == v.vinnare)
+        if vinnare:
+            majoriteter["Alla partier" if len(vinnare) == len(pos) else ", ".join(vinnare)] += 1
+    majoritetslista = [{"partier": k, "antal": n, "pct": _andel(n, len(voteringar))}
+                       for k, n in majoriteter.most_common(10)]
+
+    # --- Oväntade allianser: två partier som sällan röstar lika, men gjorde det här
+    # i en grupp på högst fem partier mot minst två andra. Gränsen är datadriven:
+    # par under OVANTAT_PCT % samstämmighet i urvalet.
+    ovantade = []
+    for v in voteringar:
+        pos = {p: v.position(p) for p in PARTIER if v.position(p)}
+        if len(set(pos.values())) < 2:
+            continue
+        basta = None
+        for i, a in enumerate(PARTIER):
+            for b in PARTIER[i + 1:]:
+                if a in pos and b in pos and pos[a] == pos[b]:
+                    s = samstammighet.get((a, b))
+                    sida = [p for p in PARTIER if pos.get(p) == pos[a]]
+                    motsida = len(pos) - len(sida)
+                    if (s is not None and s < OVANTAT_PCT and len(sida) <= 5 and motsida >= 2
+                            and (basta is None or s < basta[0])):
+                        basta = (s, a, b, sida)
+        if basta:
+            s, a, b, sida = basta
+            ovantade.append(kort(v, par=f"{a} + {b}", par_pct=s, sida=", ".join(sida),
+                                 vann=pos[a] == v.vinnare, rost=pos[a]))
+    ovantade.sort(key=lambda o: (o["par_pct"], -(o["datum"].toordinal() if o["datum"] else 0)))
+    sedda = set()
+    ovantade = [o for o in ovantade if (k := (o["beslut_id"], o["par"])) not in sedda and not sedda.add(k)]
+
     return {
+        "majoriteter": majoritetslista,
+        "ovantade": ovantade,
         "antal_beslut": antal_beslut,
         "antal_voteringar": len(voteringar),
         "andel_utan_votering": _andel(antal_punkter - punkter_med_votering, antal_punkter),
@@ -211,6 +252,36 @@ def berakna(db: Session, period: str | None = None, amne: str | None = None) -> 
         "ensam_per_parti": [{"parti": p, "antal": ensam_per_parti[p]} for p in PARTIER],
         "splittrade": splittrade,
     }
+
+
+# --- Tillkännagivanden -----------------------------------------------------------
+
+_MOTIONAR = re.compile(r"\(([A-ZÅÄÖ]{1,3})\)")
+
+
+def tillkannagivanden(db: Session, period: str | None = None, amne: str | None = None) -> list[dict]:
+    """Beslutspunkter där riksdagen gav regeringen ett tillkännagivande (ett uppdrag),
+    med partierna bakom motionerna som bifölls."""
+    villkor = [Beslut.beslutsdatum.is_not(None), Beslutspunkt.forslag.ilike("%tillkännager%")]
+    if period:
+        villkor.append(Beslut.period == period)
+    if amne:
+        villkor.append(Beslut.ansvarig.in_(utskott_for([amne])))
+    rader = db.execute(
+        select(Beslutspunkt, Beslut).join(Beslut, Beslut.id == Beslutspunkt.beslut_id)
+        .where(*villkor).order_by(Beslut.beslutsdatum.desc(), Beslutspunkt.ordning)
+    ).all()
+    ut = []
+    for p, b in rader:
+        if (p.utfall or "").lower() not in ("utskottet", "bifall", ""):
+            continue  # utskottets förslag föll – då blev det inget tillkännagivande
+        bifallna = (p.forslag or "").split("bifaller riksdagen", 1)
+        partier = list(dict.fromkeys(_MOTIONAR.findall(bifallna[1]))) if len(bifallna) > 1 else []
+        mening = (p.forslag or "").split("\n")[0]
+        ut.append({"beslut_id": b.id, "titel": b.titel, "beteckning": b.beteckning, "datum": b.beslutsdatum,
+                   "rubrik": p.rubrik, "mening": mening, "partier": partier, "amne": amne_for(b.ansvarig),
+                   "omrostning": p.beslutstyp == "röstning"})
+    return ut
 
 
 # Enkel cache: statistiken räknas om när datan ändras eller efter 10 minuter.

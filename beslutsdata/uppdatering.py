@@ -59,6 +59,23 @@ def uppdatera(dagar: int | None = None) -> dict:
         if utan_dokument:
             kor_import(s, riksdagen, beteckningar=list(utan_dokument))
 
+        # 3b. Beslut som saknar utfall/departement (importerade före den funktionen):
+        #     hämta om dem successivt. Texterna laddas inte ner igen.
+        utan_metadata = s.scalars(
+            select(Beslut.beteckning)
+            .where(Beslut.kalla == "riksdagen", Beslut.beslutsdatum.is_not(None), Beslut.utfall.is_(None),
+                   Beslut.beteckning.is_not(None), Beslut.beteckning.not_in(list(utan_dokument)))
+            .order_by(Beslut.beslutsdatum.desc())
+            .limit(BAKATFYLLNAD_PER_KORNING)
+        ).all()
+        if utan_metadata:
+            kor_import(s, riksdagen, beteckningar=list(utan_metadata))
+
+        # 3c. Regelbaserade fakta för beslut som saknar dem (lokalt, inga anrop).
+        from .regelfakta import berakna_saknade as berakna_fakta
+
+        berakna_fakta(s, 500)
+
         # 4. AI-förädling (teman och fakta) – bara om en API-nyckel finns.
         analyserade = {}
         if os.environ.get("ANTHROPIC_API_KEY"):

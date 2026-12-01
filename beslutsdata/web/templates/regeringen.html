@@ -1,0 +1,39 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import stapelrad %}
+{% block titel %}Regeringen – Politiska beslut{% endblock %}
+{% block innehall %}
+<div style="margin-bottom: 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">Regeringens förslag</h1>
+  <p class="meta" style="margin: 0; max-width: 74ch">Propositioner och skrivelser som riksdagen har behandlat, efter departement och ansvarigt statsråd. Uppgifterna kommer från riksdagens dokument.</p>
+</div>
+
+<section class="panel sektion" aria-labelledby="dep">
+  <div class="panelhuvud"><h2 id="dep">Förslag per departement</h2></div>
+  <div class="staplar">
+    {% for d in departement %}{{ stapelrad(d.namn, d.beslut|length, max_antal, d.beslut|length ~ ' beslut', false, '#' ~ (d.namn|slugga)) }}{% endfor %}
+  </div>
+</section>
+
+{% for d in departement %}
+<section class="panel sektion" id="{{ d.namn|slugga }}" aria-labelledby="h-{{ d.namn|slugga }}">
+  <div class="panelhuvud">
+    <h2 id="h-{{ d.namn|slugga }}">{{ d.namn }}</h2>
+    <span class="dampad" style="font-size: 13px">{{ d.beslut|length }} beslut{% if d.kommande %} · {{ d.kommande }} kommande{% endif %}</span>
+  </div>
+  {% if d.statsrad %}
+  <div class="statsradrad">
+    <span class="etikett">Statsråd</span>
+    {% for namn, antal in d.statsrad.most_common() %}<span class="temachip">{{ namn }} <span class="mono">{{ antal }}</span></span>{% endfor %}
+  </div>
+  {% endif %}
+  <ul class="sparlista" style="padding: 0 24px 12px">
+    {% for b in d.beslut[:8] %}
+    <li><a href="/beslut/{{ b.id }}">{{ b.titel }}</a><span class="meta"><span class="mono">{{ b.beteckning }}</span> · {{ ('beslutat ' ~ (b.beslutsdatum|kort_datum)) if b.beslutsdatum else 'kommande' }}{% if b.utfall %} · {{ b.utfall|truncate(70) }}{% endif %}</span></li>
+    {% endfor %}
+    {% if d.beslut|length > 8 %}<li class="meta">och {{ d.beslut|length - 8 }} till</li>{% endif %}
+  </ul>
+</section>
+{% else %}
+<div class="panel tom">Inga uppgifter om departement ännu. De hämtas efter hand.</div>
+{% endfor %}
+{% endblock %}
