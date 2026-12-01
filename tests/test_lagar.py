@@ -95,20 +95,15 @@ def test_lagar_eu_och_sidor(importerad):
         sida = c.get(f"/beslut/{b.id}").text
         assert "Lagar, Lagrådet och EU" in sida and 'href="/lag/2010-800"' in sida
         assert "Inga invändningar" in sida and "Genomför EU-rätt" in sida
-        assert "skollagen (2010:800)" in c.get("/lagar").text and "Lag om friskolor" in c.get("/lagar").text
-        assert "skollagen" in c.get("/lagar?q=skol").text and "skollagen" not in c.get("/lagar?q=brott").text
         lag = c.get("/lag/2010-800").text
         assert "Skärpta villkor för friskolesektorn" in lag and "https://lagen.nu/2010:800" in lag
         assert c.get("/lag/finns-inte").status_code == 404
-        assert "Inga invändningar" in c.get("/lagar?vy=lagradet").text
-        eu = c.get("/lagar?vy=eu").text
-        assert "Genomför EU-rätt" in eu and "eli/dir/2022/2555" in eu
-        assert c.get("/lagar?vy=hack").status_code == 200
-        # Nya lagar samlas på en egen sida med ikraftträdande, Lagrådet och EU.
-        nya = c.get("/nya-lagar").text
-        assert 'href="/nya-lagar" class="aktiv"' in nya
-        assert "Lag om friskolor" in nya and "skollagen" not in nya
-        assert "Väntar på riksdagens beslut" in nya or "2026" in nya
-        assert "Börjar gälla 1 juli 2027" in nya and "Inga invändningar" in nya and "Genomför EU-rätt" in nya
-        assert "Lag om friskolor" in c.get("/nya-lagar?amne=Skola och forskning").text
-        assert "Inga nya lagar" in c.get("/nya-lagar?amne=Utrikes").text
+        # Lagar: alla nya lagar med ikraftträdande, Lagrådet och EU – inga ändringar.
+        sida = c.get("/lagar").text
+        assert 'href="/lagar" class="aktiv"' in sida and "Nya lagar" not in sida.split("<main")[0]
+        assert "Lag om friskolor" in sida and "skollagen" not in sida
+        assert "Börjar gälla 1 juli 2027" in sida and "Inga invändningar" in sida and "Genomför EU-rätt" in sida
+        assert "Lag om friskolor" in c.get("/lagar?amne=Skola och forskning").text
+        assert "Inga nya lagar" in c.get("/lagar?amne=Utrikes").text
+        gammal = c.get("/nya-lagar?amne=Skatter", follow_redirects=False)
+        assert gammal.status_code == 301 and gammal.headers["location"] == "/lagar?amne=Skatter"

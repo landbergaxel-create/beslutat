@@ -782,61 +782,13 @@ def regeringen(request: Request, db: Session = Depends(get_db), anv=Depends(inlo
 
 # --- Lagar, Lagrådet och EU-rätt -------------------------------------------------------
 
-LAGVYER = {"lagar": "Lagar som ändras", "lagradet": "Lagrådets granskning", "eu": "EU-rätt"}
 LAGTYPER = {"ändring": "Ändras", "ny": "Ny lag", "upphävande": "Upphävs"}
-
-
-@app.get("/lagar")
-def lagar_sida(request: Request, vy: str = "lagar", q: str = "", db: Session = Depends(get_db), anv=Depends(inloggad)):
-    from ..regelfakta import LAGRADET_STATUS
-
-    vy = vy if vy in LAGVYER else "lagar"
-    data: dict = {}
-    if vy == "lagar":
-        fraga = (select(Lagandring.nyckel, func.min(Lagandring.namn), func.min(Lagandring.sfs),
-                        func.count(func.distinct(Lagandring.beslut_id)), func.max(Beslut.beslutsdatum))
-                 .join(Beslut, Beslut.id == Lagandring.beslut_id)
-                 .where(Lagandring.typ != "ny").group_by(Lagandring.nyckel))
-        if q.strip():
-            fraga = fraga.where(Lagandring.namn.ilike(f"%{q.strip()}%"))
-        rader = db.execute(fraga.order_by(func.count(func.distinct(Lagandring.beslut_id)).desc(), func.min(Lagandring.namn))).all()
-        data["lagar"] = [{"nyckel": n, "namn": namn, "sfs": sfs, "antal": a, "senast": d} for n, namn, sfs, a, d in rader]
-        data["nya"] = db.execute(
-            select(Lagandring, Beslut).join(Beslut, Beslut.id == Lagandring.beslut_id)
-            .where(Lagandring.typ == "ny").order_by(Beslut.beslutsdatum.desc().nulls_first()).limit(30)
-        ).all()
-        data["max_antal"] = max([r["antal"] for r in data["lagar"]] + [1])
-    else:
-        villkor = Regelfakta.lagradet_status.is_not(None) if vy == "lagradet" else Regelfakta.eu.is_not(None)
-        rader = db.execute(
-            select(Regelfakta, Beslut).join(Beslut, Beslut.id == Regelfakta.beslut_id).where(villkor)
-            .order_by(Beslut.beslutsdatum.desc().nulls_first())
-        ).all()
-        if vy == "lagradet":
-            ordning = list(LAGRADET_STATUS)
-            data["fordelning"] = Counter(r.lagradet_status for r, _ in rader)
-            data["kritiska"] = [(r, b) for r, b in rader if r.lagradet_status in ("kritiskt", "foljer_inte")]
-            data["ovriga"] = [(r, b) for r, b in rader if r.lagradet_status not in ("kritiskt", "foljer_inte")]
-            data["ordning"] = [k for k in ordning if data["fordelning"][k]]
-            data["statustext"] = LAGRADET_STATUS
-        else:
-            data["genomfor"] = [(r, b) for r, b in rader if r.eu_genomfor]
-            akter: dict[str, dict] = {}
-            for r, b in rader:
-                for a in r.eu.get("akter", []):
-                    if a["antal"] >= 2:
-                        x = akter.setdefault(a["namn"], {**a, "beslut": []})
-                        x["beslut"].append(b)
-            data["akter"] = sorted(akter.values(), key=lambda a: (-len(a["beslut"]), a["namn"]))[:30]
-    return visa(request, "lagar.html", anv, aktiv="lagar", vy=vy, vyer=LAGVYER, q=q, lagtyper=LAGTYPER, **data)
-
-
 MANADSNAMN = ["januari", "februari", "mars", "april", "maj", "juni", "juli",
                "augusti", "september", "oktober", "november", "december"]
 
 
-@app.get("/nya-lagar")
-def nya_lagar(request: Request, amne: str = "", db: Session = Depends(get_db), anv=Depends(inloggad)):
+@app.get("/lagar")
+def lagar_sida(request: Request, amne: str = "", db: Session = Depends(get_db), anv=Depends(inloggad)):
     """Alla nya lagar (inte ändringar), nyast först. Lagar som väntar på beslut visas överst."""
     amne = amne if amne in AMNEN else ""
     fraga = (select(Lagandring, Beslut).join(Beslut, Beslut.id == Lagandring.beslut_id)
@@ -855,8 +807,14 @@ def nya_lagar(request: Request, amne: str = "", db: Session = Depends(get_db), a
                   if b.beslutsdatum else "Väntar på riksdagens beslut")
         grupper.setdefault(rubrik, []).append({"lag": la, "b": b, "regel": regel.get(b.id), "departement": dep.get(b.id),
                                                "amne": amne_for(b.ansvarig)})
-    return visa(request, "nya_lagar.html", anv, aktiv="nya_lagar", grupper=grupper, antal=len(rader),
+    return visa(request, "lagar.html", anv, aktiv="lagar", grupper=grupper, antal=len(rader),
                 amne=amne, alla_amnen=_amnen_i_databasen(db))
+
+
+@app.get("/nya-lagar")
+def nya_lagar(amne: str = ""):
+    """Gammal adress – sidan heter nu Lagar."""
+    return RedirectResponse("/lagar" + (f"?{urlencode({'amne': amne})}" if amne else ""), status_code=301)
 
 
 @app.get("/lag/{nyckel}")
