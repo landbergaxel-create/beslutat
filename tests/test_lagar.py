@@ -104,3 +104,11 @@ def test_lagar_eu_och_sidor(importerad):
         eu = c.get("/lagar?vy=eu").text
         assert "Genomför EU-rätt" in eu and "eli/dir/2022/2555" in eu
         assert c.get("/lagar?vy=hack").status_code == 200
+        # Nya lagar samlas på en egen sida med ikraftträdande, Lagrådet och EU.
+        nya = c.get("/nya-lagar").text
+        assert 'href="/nya-lagar" class="aktiv"' in nya
+        assert "Lag om friskolor" in nya and "skollagen" not in nya
+        assert "Väntar på riksdagens beslut" in nya or "2026" in nya
+        assert "Börjar gälla 1 juli 2027" in nya and "Inga invändningar" in nya and "Genomför EU-rätt" in nya
+        assert "Lag om friskolor" in c.get("/nya-lagar?amne=Skola och forskning").text
+        assert "Inga nya lagar" in c.get("/nya-lagar?amne=Utrikes").text

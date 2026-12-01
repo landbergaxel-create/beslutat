@@ -831,6 +831,34 @@ def lagar_sida(request: Request, vy: str = "lagar", q: str = "", db: Session = D
     return visa(request, "lagar.html", anv, aktiv="lagar", vy=vy, vyer=LAGVYER, q=q, lagtyper=LAGTYPER, **data)
 
 
+MANADSNAMN = ["januari", "februari", "mars", "april", "maj", "juni", "juli",
+               "augusti", "september", "oktober", "november", "december"]
+
+
+@app.get("/nya-lagar")
+def nya_lagar(request: Request, amne: str = "", db: Session = Depends(get_db), anv=Depends(inloggad)):
+    """Alla nya lagar (inte ändringar), nyast först. Lagar som väntar på beslut visas överst."""
+    amne = amne if amne in AMNEN else ""
+    fraga = (select(Lagandring, Beslut).join(Beslut, Beslut.id == Lagandring.beslut_id)
+             .where(Lagandring.typ == "ny")
+             .order_by(Beslut.beslutsdatum.desc().nulls_first(), Beslut.planerat_beslut, Lagandring.id))
+    if amne:
+        fraga = fraga.where(Beslut.ansvarig.in_(utskott_for([amne])))
+    rader = db.execute(fraga).all()
+    ids = {b.id for _, b in rader}
+    regel = {r.beslut_id: r for r in db.scalars(select(Regelfakta).where(Regelfakta.beslut_id.in_(ids)))}
+    dep = dict(db.execute(select(Dokument.beslut_id, Dokument.departement)
+                          .where(Dokument.beslut_id.in_(ids), Dokument.typ == "prop", Dokument.departement.is_not(None))).all())
+    grupper: dict[str, list] = {}
+    for la, b in rader:
+        rubrik = (f"{MANADSNAMN[b.beslutsdatum.month - 1].capitalize()} {b.beslutsdatum.year}"
+                  if b.beslutsdatum else "Väntar på riksdagens beslut")
+        grupper.setdefault(rubrik, []).append({"lag": la, "b": b, "regel": regel.get(b.id), "departement": dep.get(b.id),
+                                               "amne": amne_for(b.ansvarig)})
+    return visa(request, "nya_lagar.html", anv, aktiv="nya_lagar", grupper=grupper, antal=len(rader),
+                amne=amne, alla_amnen=_amnen_i_databasen(db))
+
+
 @app.get("/lag/{nyckel}")
 def lag_sida(nyckel: str, request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
     rader = db.execute(

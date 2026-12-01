@@ -1,0 +1,43 @@
+{% extends "bas.html" %}
+{% block titel %}Nya lagar – Politiska beslut{% endblock %}
+{% block innehall %}
+<div style="margin-bottom: 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">Nya lagar</h1>
+  <p class="meta" style="margin: 0; max-width: 78ch">Helt nya lagar som riksdagen har beslutat om eller ska besluta om – inte ändringar i befintliga lagar. Uppgifterna kommer ur regeringens propositioner.</p>
+</div>
+
+<nav class="filterrad" aria-label="Ämnen">
+  <span class="etikett">Ämnen</span>
+  <a class="chip {{ 'vald' if not amne }}" aria-pressed="{{ 'true' if not amne else 'false' }}" href="/nya-lagar">Alla</a>
+  {% for a in alla_amnen %}<a class="chip {{ 'vald' if a == amne }}" aria-pressed="{{ 'true' if a == amne else 'false' }}" href="/nya-lagar{{ '' if a == amne else '?amne=' ~ a|urlencode }}">{{ a }}</a>{% endfor %}
+</nav>
+
+{% for rubrik, lagar in grupper.items() %}
+<section class="panel" style="margin-bottom: 20px" aria-labelledby="g{{ loop.index }}">
+  <div class="panelhuvud"><h2 id="g{{ loop.index }}">{{ rubrik }}</h2><span class="dampad" style="font-size: 13px">{{ lagar|length }} {{ 'lag' if lagar|length == 1 else 'lagar' }}</span></div>
+  {% for x in lagar %}{% set b = x.b %}{% set r = x.regel %}
+  <article class="beslutsrad nylag">
+    <div class="text">
+      <div class="metarad" style="font-size: 12px">
+        {% if x.amne %}<span class="tagg">{{ x.amne }}</span>{% endif %}
+        <span class="mono">{{ b.beteckning }}</span>
+        <span>· {{ ('beslutad ' ~ (b.beslutsdatum|kort_datum)) if b.beslutsdatum else ('planerat beslut ' ~ (b.planerat_beslut|kort_datum) if b.planerat_beslut else 'inte beslutad') }}</span>
+        {% if x.departement %}<span>· {{ x.departement }}</span>{% endif %}
+      </div>
+      <h3><a href="/beslut/{{ b.id }}">{{ x.lag.namn[0]|upper }}{{ x.lag.namn[1:] }}</a></h3>
+      {% if b.titel|lower != x.lag.namn|lower %}<p class="meta" style="margin: 2px 0 0">Del av: {{ b.titel }}</p>{% endif %}
+      <div class="nylag-fakta">
+        {% if r and r.forsta_ikraft %}<span class="lrstatus">Börjar gälla {{ r.forsta_ikraft.isoformat()|datumtext }}</span>
+        {% elif r and r.ikraft and r.ikraft[0].mening is search('regeringen bestämmer') %}<span class="lrstatus">Börjar gälla när regeringen bestämmer</span>{% endif %}
+        {% if r and r.lagradet %}<span class="lrstatus lr-{{ r.lagradet.status }}">{{ r.lagradet.text }}</span>{% endif %}
+        {% if r and r.eu_genomfor %}<span class="lrstatus lr-eu">Genomför EU-rätt</span>{% endif %}
+        {% if b.utfall %}<span class="dampad" style="font-size: 13px">{{ b.utfall|truncate(80) }}</span>{% endif %}
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="panel tom">Inga nya lagar {{ 'inom ' ~ amne if amne }} ännu.</div>
+{% endfor %}
+{% endblock %}

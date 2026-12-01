@@ -25,6 +25,7 @@ regioner, ska kunna läggas till som egna moduler.
 - Gratis förädling (ingen AI, inga kostnader):
   - **Riksdagens metadata:** vilket departement och statsråd som lade fram propositionen, utfallet ("Bifall till propositionen") och kammarens beslut. Regeringen (`/regeringen`) visar förslagen per departement och statsråd.
   - **Röstanalys** på statistiksidan: vilka partikonstellationer som bildar majoritet, oväntade allianser (två partier som sällan röstar lika men stod tillsammans) och tillkännagivanden till regeringen, med motionärernas partier. Beslutssidan märker tillkännagivanden och visar majoriteten vid varje omröstning.
+  - **Nya lagar** (`/nya-lagar`): alla helt nya lagar per månad, med när de börjar gälla, Lagrådets bedömning och EU-koppling. Kan filtreras på ämne.
   - **Lagar** (`/lagar`, `/lag/{sfs}`): vilka lagar varje beslut inför, ändrar eller upphäver, ur rubrikerna på propositionens lagförslag. Mest ändrade lagar, nya lagar och en sida per lag med alla beslut som rör den och länk till lagen.nu.
   - **Lagrådet** (`/lagar?vy=lagradet`): vad Lagrådet tyckte och om regeringen följde det, ordagrant ur propositionens avsnitt "Lagrådet". Förslag där Lagrådet var kritiskt lyfts fram.
   - **EU-rätt** (`/lagar?vy=eu`): beslut som genomför EU-rätt enligt propositionens egen sammanfattning, och de EU-rättsakter propositionerna hänvisar till, med länk till EUR-Lex.

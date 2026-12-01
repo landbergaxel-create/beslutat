@@ -26,9 +26,9 @@
     </div>
   </section>
   <section class="panel sektion" aria-labelledby="nya">
-    <div class="panelhuvud"><h2 id="nya">Nya lagar</h2></div>
+    <div class="panelhuvud"><h2 id="nya">Nya lagar</h2><a href="/nya-lagar" style="font-size: 13px">Visa alla →</a></div>
     <ol class="statlista">
-      {% for la, b in nya %}
+      {% for la, b in nya[:12] %}
       <li><a href="/beslut/{{ b.id }}">{{ la.namn[0]|upper }}{{ la.namn[1:] }}</a>
         <span class="dampad"><span class="mono">{{ b.beteckning }}</span> · {{ ('beslutad ' ~ (b.beslutsdatum|kort_datum)) if b.beslutsdatum else 'kommande' }}</span></li>
       {% else %}<li class="dampad">Inga nya lagar.</li>{% endfor %}
