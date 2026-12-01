@@ -352,8 +352,6 @@ def start(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
         huvud["punkter"] = [p.rubrik for p in huvud["b"].punkter if p.rubrik][:4]
         huvud["antal_punkter"] = len(huvud["b"].punkter)
 
-    alla_amnen = _amnen_i_databasen(db)
-    chips = [a for a in mina_amnen if a in alla_amnen] + [a for a in alla_amnen if a not in mina_amnen]
 
     return visa(
         request, "start.html", anv,
@@ -362,7 +360,6 @@ def start(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
         ovriga=kort[1:],
         filtrerat=filtrerat,
         mina_amnen=mina_amnen,
-        chips=chips[:8],
         mitt_parti=mitt_parti,
         kommande=_kommande_per_dag(db.scalars(_kommande_fraga().limit(8)).all()),
         antal_kommande=db.scalar(select(func.count(Beslut.id)).where(*_kommande_villkor())) or 0,

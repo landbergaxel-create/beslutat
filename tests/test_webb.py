@@ -279,3 +279,20 @@ def test_partier(klient):
     assert klient.get("/parti/XX").status_code == 404
     # Partinamnen i beslutets röstningstabell länkar till partisidan.
     assert 'href="/parti/S"' in klient.get("/beslut/1").text
+
+
+def test_toppmeny_och_startsida(klient):
+    sida = klient.get("/").text
+    meny = sida.split('<nav class="huvudnav"', 1)[1].split("</nav>", 1)[0]
+    synliga, rull = meny.split('<details class="rullmeny">', 1)
+    # Fyra val syns direkt, alla val finns i rullmenyn.
+    assert [n for n in ("Start", "Beslut", "Kommande", "Lagar", "Regeringen", "Partier", "Ledamöter", "Statistik") if f">{n}<" in synliga] == \
+        ["Beslut", "Kommande", "Lagar", "Regeringen"]
+    for n in ("Start", "Beslut", "Kommande", "Lagar", "Regeringen", "Partier", "Ledamöter", "Statistik"):
+        assert f">{n}</a>" in rull
+    assert 'href="/" class="aktiv" aria-current="page"' in rull
+    # Rullmenyn markeras när man står på en sida som bara finns där.
+    assert '<summary class="aktiv">' in klient.get("/statistik").text
+    assert '<summary class="">' in klient.get("/lagar").text
+    # Ämnesraden är borttagen från startsidan.
+    assert 'aria-label="Ämnen"' not in sida

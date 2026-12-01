@@ -1,15 +1,6 @@
 {% extends "bas.html" %}
 {% from "_makron.html" import rosttagg, ministapel, partistapel, stjarna, reservationstext, partichips %}
 {% block innehall %}
-<nav class="filterrad" aria-label="Ämnen">
-  <span class="etikett">{{ 'Mina ämnen' if mina_amnen else 'Ämnen' }}</span>
-  {% for a in chips %}
-    <a class="chip {{ 'vald' if a in mina_amnen }}" href="/beslut?amne={{ a|urlencode }}">{{ a }}</a>
-  {% endfor %}
-  <span class="fyll"></span>
-  {% if anv %}<a href="/profil" style="font-size: 13px">Ändra mina ämnen</a>{% else %}<a href="/registrera" style="font-size: 13px">Skapa konto för att välja ämnen</a>{% endif %}
-</nav>
-
 <div class="tvakol">
   <div class="huvud">
     {% if huvud %}

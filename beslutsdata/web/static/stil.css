@@ -492,3 +492,18 @@ q.citat { display: block; font-size: 13px; color: var(--dampad); quotes: "”" "
 /* Nya lagar */
 .nylag-fakta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .nylag-fakta .lrstatus { margin: 0; }
+
+/* Rullmeny i toppmenyn */
+.rullmeny { position: relative; }
+.rullmeny summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 10px 9px; border-radius: 6px; color: var(--text-2); }
+.rullmeny summary::-webkit-details-marker { display: none; }
+.rullmeny summary:hover { background: var(--yta-2); }
+.rullmeny summary.aktiv { background: var(--bla-ljus); color: var(--bla-mork); font-weight: 600; }
+.rullmeny[open] summary svg { transform: rotate(180deg); }
+.rullmeny-lista { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 200px; display: flex; flex-direction: column;
+  background: var(--yta); border: 1px solid var(--linje); border-radius: 8px; box-shadow: 0 8px 24px rgba(24, 32, 46, .12); padding: 6px; }
+.huvudnav .rullmeny-lista a { padding: 9px 12px; border-radius: 6px; }
+@media (max-width: 480px) {
+  .huvudnav { gap: 0; font-size: 13.5px; }
+  .huvudnav > a, .rullmeny summary { padding: 8px 6px; }
+}
