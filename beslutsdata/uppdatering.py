@@ -3,6 +3,7 @@ och av webbtjänstens bakgrundsjobb (AUTO_UPPDATERA=1)."""
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from datetime import date, timedelta
@@ -58,13 +59,23 @@ def uppdatera(dagar: int | None = None) -> dict:
         if utan_dokument:
             kor_import(s, riksdagen, beteckningar=list(utan_dokument))
 
-        # 4. Bilder, födelseår och status för ledamöterna.
+        # 4. AI-förädling (teman och fakta) – bara om en API-nyckel finns.
+        analyserade = {}
+        if os.environ.get("ANTHROPIC_API_KEY"):
+            from .analys import analysera_saknade
+
+            try:
+                analyserade = analysera_saknade(s, int(os.environ.get("ANALYS_PER_KORNING", "15")))
+            except Exception:  # noqa: BLE001
+                log.exception("AI-analysen misslyckades")
+
+        # 5. Bilder, födelseår och status för ledamöterna.
         try:
             personer = berika_personer(s, "riksdagen", riksdagen.hamta_personer())
         except Exception:  # noqa: BLE001 – personuppgifterna är inte kritiska
             log.exception("Kunde inte hämta ledamotsuppgifter")
             personer = 0
-    return {"fran": fran, "beslut": nya, "omhamtade": omhamtade, "personer": personer,
+    return {"fran": fran, "beslut": nya, "omhamtade": omhamtade, "personer": personer, "analyserade": analyserade,
             "bakatfyllda": len(utan_dokument)}
 
 

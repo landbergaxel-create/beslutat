@@ -1,0 +1,15 @@
+{% extends "bas.html" %}
+{% block titel %}Teman – Politiska beslut{% endblock %}
+{% block innehall %}
+<div style="margin-bottom: 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">Teman</h1>
+  <p class="meta" style="margin: 0; max-width: 72ch">Besluten sorterade efter vad de handlar om, mer specifikt än politikområdena. Temana sätts med AI utifrån propositionerna och betänkandena.</p>
+</div>
+<div class="panel temamoln">
+  {% for t, antal in teman %}
+  <a class="temachip stor" href="/tema/{{ t.slug }}">{{ t.namn }} <span class="mono">{{ antal }}</span></a>
+  {% else %}
+  <p class="tom">Inga teman ännu. De sätts efter hand när besluten analyseras.</p>
+  {% endfor %}
+</div>
+{% endblock %}

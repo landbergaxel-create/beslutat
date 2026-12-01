@@ -22,6 +22,14 @@ regioner, ska kunna läggas till som egna moduler.
 - Dokument och fulltext: varje beslut har flikar för **Propositionen**, **Betänkandet**, **Debatten** och **Motioner**, med regeringens egen sammanfattning, kapitel och PDF:er.
   - Läsläge (`/dokument/{id}`): hela texten kapitel för kapitel, innehållsförteckning, sidnummer som öppnar rätt sida i PDF:en och sök i dokumentet med markerade träffar.
   - Sök (`/sok`): fulltextsökning med svensk ordlista i beslut, propositioner, betänkanden och debatter. Träffarna grupperas per beslut.
+- AI-förädling (kräver `ANTHROPIC_API_KEY`): för varje beslut plockas fakta ut ur propositionen och betänkandet:
+  - **teman** som är mer specifika än politikområdena (`/teman`, `/tema/{slug}`)
+  - **när beslutet börjar gälla** (`/kommande?vy=ikraft`)
+  - **ekonomiska konsekvenser** med belopp
+  - **remissinstanser** för och emot
+  - **berörda grupper**
+
+  Varje uppgift länkar till avsnittet i propositionen den kommer från och märks som AI-utdragen.
 - JSON-API: `/api/beslut`, `/api/beslut/{id}` och `/api/kommande`
 
 ## Kom igång
@@ -86,6 +94,7 @@ beslutsdata/
   ledamoter.py       Beräkningar per ledamot
   dokumenttext.py    Gör om Riksdagens dokument-HTML till avsnitt (både PDF-omvandlad och strukturerad)
   sok.py             Fulltextsökning och markering av träffar
+  analys.py          AI-förädling: teman och fakta ur propositionerna
   kallor/
     base.py          Gränssnitt + dataklasser som alla källor översätter till
     riksdagen.py     Riksdagens API
@@ -142,6 +151,23 @@ ska ligga kvar.
 
 Beslut som importerades innan dokumenten fanns får sina dokument successivt,
 40 beslut per uppdatering.
+
+## AI-förädling
+
+`beslutsdata/analys.py` skickar ett urval av texten till Claude API och får tillbaka
+strukturerad JSON:
+- beslutets och dokumentens sammanfattningar
+- avsnitt om ikraftträdande och konsekvenser
+- remissinstansernas synpunkter
+
+Hela propositionen skickas inte.
+
+- Aktiveras när `ANTHROPIC_API_KEY` finns. Bakgrundsjobbet analyserar då högst
+  `ANALYS_PER_KORNING` (standard 15) nya beslut per uppdatering.
+- Manuellt: `python -m beslutsdata analysera --max 10` eller `--beteckning 2025/26:UbU30`. `--om` kör om.
+- Modell: `ANALYS_MODELL` (standard `claude-opus-5-5`). `claude-sonnet-5-5` kostar ungefär hälften.
+- Kostnad: ungefär 0,15–0,25 USD per beslut med Opus, beroende på hur stora avsnitten är.
+- Höj `VERSION` i `analys.py` när prompten ändras, så analyseras alla beslut om.
 
 ## Inför produktion
 

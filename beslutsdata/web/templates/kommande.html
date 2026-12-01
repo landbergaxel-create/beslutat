@@ -4,8 +4,17 @@
 {% block innehall %}
 <div style="margin-bottom: 16px">
   <h1 style="font-size: 26px; margin-bottom: 6px">Kommande beslut</h1>
+  {% if vy == 'ikraft' %}
+  <p class="meta" style="margin: 0; max-width: 70ch">Beslut och nya lagar som börjar gälla. Datumen är utdragna med AI ur propositionerna – kontrollera mot källan via beslutet.</p>
+  {% else %}
   <p class="meta" style="margin: 0; max-width: 70ch">Betänkanden som riksdagen planerar att besluta om. När ett parti har reserverat sig mot utskottets förslag blir det normalt en omröstning i kammaren. Datumen kan flyttas.</p>
+  {% endif %}
 </div>
+
+<nav class="flikrad" aria-label="Visa" style="margin-bottom: 16px; border-bottom: 1px solid var(--linje)">
+  <a href="/kommande" class="{{ 'vald' if vy != 'ikraft' }}">Kommande omröstningar</a>
+  <a href="/kommande?vy=ikraft" class="{{ 'vald' if vy == 'ikraft' }}">Börjar gälla</a>
+</nav>
 
 <nav class="filterrad" aria-label="Ämnen">
   <span class="etikett">Ämnen</span>
@@ -17,6 +26,29 @@
   {% if amnen %}<a href="{{ lank([]) }}" style="font-size: 13px">Visa alla</a>{% endif %}
 </nav>
 
+{% if vy == 'ikraft' %}
+{% for m in manader %}
+<section class="panel" style="margin-bottom: 20px" aria-labelledby="m{{ loop.index }}">
+  <div class="panelhuvud"><h2 id="m{{ loop.index }}">{{ m.rubrik }}</h2><span class="dampad" style="font-size: 13px">{{ m.beslut|length }} beslut</span></div>
+  {% for k in m.beslut %}{% set b = k.b %}
+  <article class="beslutsrad{{ ' passerat' if k.passerat }}">
+    <div class="datumkloss" aria-hidden="true"><strong>{{ k.datum.day }}</strong><span>{{ k.datum|kort_datum|truncate(8, true, '') }}</span></div>
+    <div class="text">
+      <div class="metarad" style="font-size: 12px">
+        {% if k.amne %}<span class="tagg">{{ k.amne }}</span>{% endif %}
+        <span class="mono">{{ b.beteckning }}</span>
+        <span>· {{ 'började gälla' if k.passerat else 'börjar gälla' }} {{ k.datum.isoformat()|datumtext }}</span>
+      </div>
+      <h3><a href="/beslut/{{ b.id }}">{{ b.titel }}</a></h3>
+      {% for i in k.ikraft[:2] %}<p>{{ i.beskrivning }}</p>{% endfor %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="panel tom">Inga datum ännu. De plockas ut ur propositionerna efter hand.</div>
+{% endfor %}
+{% else %}
 {% for dag in dagar %}
 <section class="panel" style="margin-bottom: 20px" aria-labelledby="dag{{ loop.index }}">
   <div class="panelhuvud">
@@ -47,4 +79,5 @@
 {% else %}
 <div class="panel tom">{% if amnen %}Inga planerade beslut inom de valda ämnena. <a href="{{ lank([]) }}">Visa alla</a>{% else %}Inga planerade beslut just nu.{% endif %}</div>
 {% endfor %}
+{% endif %}
 {% endblock %}

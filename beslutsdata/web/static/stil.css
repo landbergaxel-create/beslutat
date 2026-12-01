@@ -431,3 +431,29 @@ mark.aktuell { background: #F7B955; box-shadow: 0 0 0 2px var(--orange); }
   .kapitelinnehall { padding-left: 16px; }
   .dokumentsok { position: static; }
 }
+
+/* --- AI-förädling: fakta och teman --- */
+.temachip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; border: 1px solid #C9D8F7; color: var(--bla-mork); background: #fff; }
+.temachip:hover { background: var(--bla-ljus); text-decoration: none; }
+.temachip.stor { font-size: 14px; padding: 6px 14px; }
+.temachip .mono { color: var(--dampad); font-size: 11px; }
+.temamoln { display: flex; flex-wrap: wrap; gap: 8px; padding: 20px; }
+.faktaruta { margin: 4px 0 24px; border: 1px solid var(--linje); border-radius: 10px; background: var(--yta-2); padding: 16px 18px; }
+.faktaruta-huvud { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.faktaruta-huvud h2 { font-size: 16px; }
+.ai-markering { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--gra-mork); background: var(--gra-ljus); padding: 3px 8px; border-radius: 4px; cursor: help; }
+.faktagrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.faktakort { background: var(--yta); border: 1px solid var(--linje-svag); border-radius: 8px; padding: 12px 14px; font-size: 14px; line-height: 1.5; }
+.faktakort.bred { grid-column: 1 / -1; }
+.faktakort h3 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dampad); margin-bottom: 6px; }
+.faktakort p { margin: 0 0 6px; color: var(--text-2); }
+.faktakort ul { margin: 0; padding-left: 18px; color: var(--text-2); }
+.faktakort ul.belopp { list-style: none; padding: 0; }
+.faktakort ul.belopp li { padding: 3px 0; }
+.kallank { font-size: 12px; white-space: nowrap; margin-left: 4px; }
+.remisslistor { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 6px; }
+.remisslistor ul { margin-top: 6px; }
+.datumkloss { flex: none; width: 56px; text-align: center; border: 1px solid var(--linje); border-radius: 8px; padding: 6px 0; align-self: flex-start; }
+.datumkloss strong { display: block; font-size: 20px; line-height: 1.1; }
+.datumkloss span { font-size: 11px; color: var(--dampad); }
+.beslutsrad.passerat { opacity: .7; }

@@ -1,0 +1,56 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import rosttagg, ministapel, stjarna %}
+{% block titel %}{{ tema.namn }} – Politiska beslut{% endblock %}
+{% block innehall %}
+<a class="tillbaka" href="/teman">← Alla teman</a>
+<div style="margin-bottom: 16px">
+  <span class="etikett">Tema</span>
+  <h1 style="font-size: 28px; margin: 4px 0 6px">{{ tema.namn }}</h1>
+  <p class="meta" style="margin: 0">{{ kort|length }} fattade och {{ kommande|length }} kommande beslut.</p>
+</div>
+{% if nara %}
+<nav class="filterrad" aria-label="Närliggande teman">
+  <span class="etikett">Närliggande</span>
+  {% for t, antal in nara %}<a class="temachip" href="/tema/{{ t.slug }}">{{ t.namn }}</a>{% endfor %}
+</nav>
+{% endif %}
+
+{% if kommande %}
+<section class="panel" style="margin-bottom: 20px">
+  <div class="panelhuvud"><h2>Kommande</h2></div>
+  {% for b in kommande %}
+  <article class="beslutsrad">
+    <div class="text">
+      <div class="metarad" style="font-size: 12px"><span class="mono">{{ b.beteckning }}</span>{% if b.planerat_beslut %}<span>· planerat {{ b.planerat_beslut|kort_datum }}</span>{% endif %}</div>
+      <h3><a href="/beslut/{{ b.id }}">{{ b.titel }}</a></h3>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panelhuvud"><h2>Fattade beslut</h2>
+    <div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>
+  </div>
+  {% for k in kort %}{% set b = k.b %}
+  <article class="beslutsrad">
+    <div class="text">
+      <div class="metarad" style="font-size: 12px">{% if k.amne %}<span class="tagg">{{ k.amne }}</span>{% endif %}<span class="mono">{{ b.beteckning }}</span><span>· {{ b.beslutsdatum|kort_datum }}</span></div>
+      <h3><a href="/beslut/{{ b.id }}">{{ b.titel }}</a></h3>
+      {% if b.sammanfattning %}<p>{{ b.sammanfattning|utdrag(220) }}</p>{% endif %}
+    </div>
+    <div class="rostning">
+      <div class="inner">
+        {% if k.votering %}
+          <div class="fraga">{{ k.votering.punkt.rubrik or 'Omröstning' }}</div>
+          {{ ministapel(k.votering) }}
+          <div class="siffror"><span>{{ k.votering.v.ja }}–{{ k.votering.v.nej }}</span>{{ rosttagg(mitt_parti, k.votering.mitt) }}</div>
+        {% else %}<div class="fraga">Avgjordes utan omröstning</div>{% endif %}
+      </div>
+      {{ stjarna(b, sparade, anv) }}
+    </div>
+  </article>
+  {% else %}<p class="tom">Inga fattade beslut med det här temat ännu.</p>{% endfor %}
+</section>
+{% endblock %}

@@ -28,6 +28,11 @@ def main() -> None:
     upd.add_argument("--dagar", type=int, default=None,
                      help="Hämta beslut från de senaste N dagarna (standard: 365 om databasen är tom, annars 30)")
 
+    ana = sub.add_parser("analysera", help="AI-förädla beslut: teman och fakta (kräver ANTHROPIC_API_KEY)")
+    ana.add_argument("--max", type=int, default=10, dest="max_antal", help="Högst så här många beslut")
+    ana.add_argument("--beteckning", action="append", help="Bara dessa, t.ex. 2025/26:UbU30 (kan upprepas)")
+    ana.add_argument("--om", action="store_true", help="Analysera om även redan analyserade")
+
     srv = sub.add_parser("serve", help="Starta webbplatsen")
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=int(__import__("os").environ.get("PORT", 8000)))
@@ -63,6 +68,13 @@ def main() -> None:
         r = uppdatera(args.dagar)
         print(f"Beslut: {r['beslut']} importerade/uppdaterade sedan {r['fran']}, "
               f"{r['omhamtade']} ej beslutade omhämtade, {r['personer']} ledamöter uppdaterade.")
+    elif args.kommando == "analysera":
+        init_db()
+        from .analys import analysera_saknade
+
+        with SessionLocal() as s:
+            r = analysera_saknade(s, args.max_antal, args.beteckning, args.om)
+        print(f"Klara: {r['klar']}, utan underlag: {r['tom']}, fel: {r['fel']}, avböjda: {r['vägrad']}")
     elif args.kommando == "serve":
         import uvicorn
 

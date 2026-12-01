@@ -11,6 +11,50 @@
   {%- endif -%}
 {%- endmacro %}
 
+{% macro kallank(avsnitt) -%}
+  {%- if avsnitt and kalla.get(avsnitt) %} <a class="kallank" href="{{ kalla[avsnitt] }}" title="Läs i propositionen">avsnitt {{ avsnitt }}</a>{% endif -%}
+{%- endmacro %}
+
+{% macro faktaruta(a) %}
+<section class="faktaruta" aria-labelledby="fakta">
+  <div class="faktaruta-huvud">
+    <h2 id="fakta">Fakta om beslutet</h2>
+    <span class="ai-markering" title="Uppgifterna är utdragna ur propositionen och betänkandet med AI. Kontrollera mot källan via länkarna.">Utdraget med AI ur dokumenten</span>
+  </div>
+  <div class="faktagrid">
+    {% if a.ikrafttradande %}
+    <div class="faktakort">
+      <h3>Börjar gälla</h3>
+      <ul>{% for i in a.ikrafttradande %}<li>{% if i.datum %}<strong>{{ i.datum|datumtext }}</strong> – {% endif %}{{ i.beskrivning }}{{ kallank(i.avsnitt) }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if a.ekonomi and (a.ekonomi.sammanfattning or a.ekonomi.poster) %}
+    <div class="faktakort">
+      <h3>Ekonomi</h3>
+      {% if a.ekonomi.sammanfattning %}<p>{{ a.ekonomi.sammanfattning }}{{ kallank(a.ekonomi.avsnitt) }}</p>{% endif %}
+      {% if a.ekonomi.poster %}<ul class="belopp">{% for p in a.ekonomi.poster %}<li><strong>{{ p.belopp }}</strong> {{ p.avser }}{{ kallank(p.avsnitt) }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+    {% endif %}
+    {% if a.remiss and (a.remiss.for or a.remiss.emot or a.remiss.kommentar) %}
+    <div class="faktakort bred">
+      <h3>Vad remissinstanserna tyckte</h3>
+      {% if a.remiss.kommentar %}<p>{{ a.remiss.kommentar }}{{ kallank(a.remiss.avsnitt) }}</p>{% endif %}
+      <div class="remisslistor">
+        {% if a.remiss.for %}<div><span class="rost rost-ja">FÖR</span><ul>{% for x in a.remiss.for[:12] %}<li>{{ x }}</li>{% endfor %}{% if a.remiss.for|length > 12 %}<li class="dampad">och {{ a.remiss.for|length - 12 }} till</li>{% endif %}</ul></div>{% endif %}
+        {% if a.remiss.emot %}<div><span class="rost rost-nej">EMOT / KRITISKA</span><ul>{% for x in a.remiss.emot[:12] %}<li>{{ x }}</li>{% endfor %}{% if a.remiss.emot|length > 12 %}<li class="dampad">och {{ a.remiss.emot|length - 12 }} till</li>{% endif %}</ul></div>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+    {% if a.berorda %}
+    <div class="faktakort">
+      <h3>Berör</h3>
+      <ul>{% for x in a.berorda %}<li>{{ x }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endmacro %}
+
 {% macro dokumentdel(d, rubrik) %}
   <div class="dokhuvud">
     <div>
@@ -72,6 +116,7 @@
   <div class="detaljhuvud" style="padding-bottom: 0">
     <div class="metarad">
       {% if amne %}<span class="tagg">{{ amne }}</span>{% endif %}
+      {% for t in teman %}<a class="temachip" href="/tema/{{ t.slug }}">{{ t.namn }}</a>{% endfor %}
       <span class="mono">{{ beslut.beteckning }}</span>
     </div>
     <div class="rubrikrad">
@@ -111,6 +156,7 @@
       {% for stycke in beslut.sammanfattning.split('\n\n') %}<p class="{{ 'ingress' if loop.first }}" style="{{ '' if loop.first else 'color: var(--text-2); max-width: 72ch' }}">{{ stycke }}</p>{% endfor %}
     {% endif %}
     </div>
+    {% if analys %}{{ faktaruta(analys) }}{% endif %}
     <div class="panelhuvud" style="border-top: 1px solid var(--linje); margin: 0 -24px; padding: 14px 24px">
       <h2>{{ 'Beslutspunkter' if beslut.beslutsdatum else 'Utskottets förslag' }}</h2>
       {% if vids %}<div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>{% endif %}

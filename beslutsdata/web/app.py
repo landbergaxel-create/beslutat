@@ -30,10 +30,13 @@ from ..models import (
     Anvandare,
     Beslut,
     Beslutspunkt,
+    Analys,
+    BeslutTema,
     Dokument,
     Person,
     Rost,
     SparatBeslut,
+    Tema,
     Textavsnitt,
     Votering,
 )
@@ -147,7 +150,17 @@ def _textblock(text_: str | None, q: str = "") -> Markup:
     return Markup("\n".join(ut))
 
 
+def _datumtext(iso: str) -> str:
+    """"2027-07-01" -> "1 juli 2027" """
+    try:
+        d = date.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return iso or ""
+    return f"{d.day} {MANADER_LANGA[d.month - 1]} {d.year}"
+
+
 mallar.env.filters["kort_datum"] = _kort_datum
+mallar.env.filters["datumtext"] = _datumtext
 mallar.env.filters["textblock"] = _textblock
 mallar.env.filters["markera"] = markera
 mallar.env.filters["sokutdrag"] = lambda t, q, n=300: _sok_utdrag(t, q, n)
@@ -485,8 +498,28 @@ def _kommande_per_dag(beslut: list[Beslut]) -> list[dict]:
     return [{"datum": d, "rubrik": _dagrubrik(d), "beslut": lista} for d, lista in dagar.items()]
 
 
+def _ikraft(db: Session, amnen: list[str]) -> list[dict]:
+    """Beslut med ikraftträdande från 30 dagar bakåt och framåt, grupperade per månad."""
+    from datetime import timedelta
+
+    fraga = (
+        select(Analys, Beslut).join(Beslut, Beslut.id == Analys.beslut_id)
+        .where(Analys.status == "klar", Analys.forsta_ikraft >= date.today() - timedelta(days=30))
+        .order_by(Analys.forsta_ikraft, Beslut.beteckning)
+    )
+    if amnen:
+        fraga = fraga.where(Beslut.ansvarig.in_(utskott_for(amnen)))
+    manader: dict[tuple[int, int], dict] = {}
+    for a, b in db.execute(fraga.limit(300)).all():
+        d = a.forsta_ikraft
+        m = manader.setdefault((d.year, d.month), {"rubrik": f"{MANADER_LANGA[d.month - 1].capitalize()} {d.year}", "beslut": []})
+        m["beslut"].append({"b": b, "amne": amne_for(b.ansvarig), "datum": d, "passerat": d < date.today(),
+                            "ikraft": a.data.get("ikrafttradande", []), "teman": a.data.get("teman", [])})
+    return list(manader.values())
+
+
 @app.get("/kommande")
-def kommande(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+def kommande(request: Request, vy: str = "omrostningar", db: Session = Depends(get_db), anv=Depends(inloggad)):
     qp = request.query_params
     if "amne" in qp:
         amnen = [a for a in qp.getlist("amne") if a]
@@ -497,12 +530,16 @@ def kommande(request: Request, db: Session = Depends(get_db), anv=Depends(inlogg
         fraga = fraga.where(Beslut.ansvarig.in_(utskott_for(amnen)))
     beslut = db.scalars(fraga).all()
 
+    vy = "ikraft" if vy == "ikraft" else "omrostningar"
+
     def lank(nya_amnen: list[str]) -> str:
-        return "/kommande?" + (urlencode([("amne", a) for a in nya_amnen]) if nya_amnen else "amne=")
+        p = [("amne", a) for a in nya_amnen] or [("amne", "")]
+        return "/kommande?" + urlencode(([("vy", vy)] if vy == "ikraft" else []) + p)
 
     return visa(
         request, "kommande.html", anv,
-        aktiv="kommande",
+        aktiv="kommande", vy=vy,
+        manader=_ikraft(db, amnen) if vy == "ikraft" else [],
         dagar=_kommande_per_dag(beslut),
         antal=len(beslut),
         amnen=amnen,
@@ -700,6 +737,42 @@ def parti_sida(kod: str, request: Request, period: str = "", db: Session = Depen
     )
 
 
+# --- Teman -------------------------------------------------------------------------
+
+@app.get("/teman")
+def teman_sida(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    rader = db.execute(
+        select(Tema, func.count(BeslutTema.id)).join(BeslutTema, BeslutTema.tema_id == Tema.id)
+        .group_by(Tema.id).order_by(func.count(BeslutTema.id).desc(), Tema.namn)
+    ).all()
+    return visa(request, "teman.html", anv, aktiv="beslut", teman=rader)
+
+
+@app.get("/tema/{slug}")
+def tema_sida(slug: str, request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    tema = db.scalar(select(Tema).where(Tema.slug == slug))
+    if tema is None:
+        raise HTTPException(404, "Temat finns inte")
+    beslut = db.scalars(
+        select(Beslut).join(BeslutTema, BeslutTema.beslut_id == Beslut.id).where(BeslutTema.tema_id == tema.id)
+        .order_by(Beslut.beslutsdatum.desc().nulls_first(), Beslut.planerat_beslut)
+    ).all()
+    mitt_parti = anv.installning("mitt_parti") if anv else ""
+    # Närliggande teman: de som oftast förekommer på samma beslut.
+    ids = [b.id for b in beslut]
+    nara = db.execute(
+        select(Tema, func.count(BeslutTema.id)).join(BeslutTema, BeslutTema.tema_id == Tema.id)
+        .where(BeslutTema.beslut_id.in_(ids), Tema.id != tema.id)
+        .group_by(Tema.id).order_by(func.count(BeslutTema.id).desc()).limit(8)
+    ).all() if ids else []
+    fattade = [b for b in beslut if b.beslutsdatum]
+    return visa(
+        request, "tema.html", anv, aktiv="beslut", tema=tema, nara=nara,
+        kommande=[b for b in beslut if not b.beslutsdatum],
+        kort=_kort(db, fattade, mitt_parti), mitt_parti=mitt_parti, sparade=_sparade_id(db, anv),
+    )
+
+
 # --- Dokument: läsläge och sök ---------------------------------------------------
 
 @app.get("/dokument/{dokument_id}")
@@ -808,6 +881,14 @@ def _flikar(beslut: Beslut) -> list[dict]:
     return flikar
 
 
+def _kallankar(beslut: Beslut) -> dict[str, str]:
+    """{avsnittsnummer: länk} för propositionen, så att AI-uppgifter kan länka till källan."""
+    huvud = next((d for d in beslut.dokument if d.typ in ("prop", "skr") and d.avsnitt), None)
+    if huvud is None:
+        return {}
+    return {a.nr: f"/dokument/{huvud.id}?avsnitt={a.ordning}#a{a.ordning}" for a in huvud.avsnitt if a.nr}
+
+
 @app.get("/beslut/{beslut_id}")
 def detalj(beslut_id: int, request: Request, flik: str = "beslutet", db: Session = Depends(get_db), anv=Depends(inloggad)):
     beslut = db.scalar(
@@ -826,8 +907,12 @@ def detalj(beslut_id: int, request: Request, flik: str = "beslutet", db: Session
     mitt_parti = anv.installning("mitt_parti") if anv else ""
     vids = [v.id for p in beslut.punkter for v in p.voteringar]
     tabeller = _partisammanstallning(db, vids)
+    analys = db.scalar(select(Analys).where(Analys.beslut_id == beslut.id, Analys.status == "klar"))
     return visa(
         request, "beslut.html", anv,
+        analys=analys.data if analys else None,
+        kalla=_kallankar(beslut),
+        teman=[bt.tema for bt in beslut.teman],
         aktiv="beslut" if beslut.beslutsdatum else "kommande",
         flikar=flikar, flik=flik, dok=aktuellt,
         kapitel=_kapitel(aktuellt.avsnitt, max_tecken=0) if aktuellt and flik in ("proposition", "betankande") else [],

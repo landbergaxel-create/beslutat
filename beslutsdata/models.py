@@ -93,6 +93,7 @@ class Beslut(Base):
         cascade="all, delete-orphan",
         order_by="Dokument.ordning",
     )
+    teman: Mapped[list["BeslutTema"]] = relationship(cascade="all, delete-orphan")
 
 
 class Beslutspunkt(Base):
@@ -245,3 +246,44 @@ class Textavsnitt(Base):
     text: Mapped[str] = mapped_column(Text, default="")
 
     dokument: Mapped[Dokument] = relationship(back_populates="avsnitt")
+
+
+# --- AI-förädling --------------------------------------------------------------
+
+class Tema(Base):
+    """Finkornigt tema, t.ex. "Friskolor" eller "Vinster i välfärden" (satt med AI)."""
+
+    __tablename__ = "tema"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    namn: Mapped[str] = mapped_column(String(80), unique=True)
+    slug: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+
+
+class BeslutTema(Base):
+    __tablename__ = "beslut_tema"
+    __table_args__ = (UniqueConstraint("beslut_id", "tema_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    beslut_id: Mapped[int] = mapped_column(ForeignKey("beslut.id", ondelete="CASCADE"), index=True)
+    tema_id: Mapped[int] = mapped_column(ForeignKey("tema.id", ondelete="CASCADE"), index=True)
+
+    tema: Mapped[Tema] = relationship()
+
+
+class Analys(Base):
+    """Fakta som plockats ut ur beslutets dokument med AI. En per beslut."""
+
+    __tablename__ = "analys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    beslut_id: Mapped[int] = mapped_column(ForeignKey("beslut.id", ondelete="CASCADE"), unique=True)
+    status: Mapped[str] = mapped_column(String(20))  # klar | fel | vägrad
+    modell: Mapped[str | None] = mapped_column(String(50))
+    version: Mapped[int] = mapped_column(Integer, default=1)  # höj för att köra om alla
+    skapad: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    data: Mapped[dict] = mapped_column(JSON, default=dict)  # se analys.SCHEMA
+    forsta_ikraft: Mapped[date | None] = mapped_column(Date, index=True)  # för listan "Börjar gälla"
+    fel: Mapped[str | None] = mapped_column(Text)
+
+    beslut: Mapped[Beslut] = relationship()

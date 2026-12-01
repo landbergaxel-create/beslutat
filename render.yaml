@@ -33,3 +33,9 @@ services:
         value: "1"
       - key: AUTO_UPPDATERA
         value: "1"
+      # AI-förädling (teman och fakta ur propositionerna). Lägg in nyckeln i
+      # Render under Environment. Utan nyckel hoppas analysen över.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANALYS_PER_KORNING
+        value: "15"
