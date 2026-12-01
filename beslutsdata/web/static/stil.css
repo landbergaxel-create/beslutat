@@ -44,14 +44,14 @@ button { font: inherit; }
 
 /* --- Sidhuvud --- */
 .topp { background: var(--yta); border-bottom: 1px solid var(--linje); }
-.topp .inre { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+.topp .inre { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
 .logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; color: var(--text); }
 .logo:hover { text-decoration: none; color: var(--text); }
-.huvudnav { display: flex; gap: 4px; flex-wrap: wrap; font-size: 14px; }
-.huvudnav a { padding: 10px 12px; border-radius: 6px; color: var(--text-2); }
+.huvudnav { display: flex; gap: 2px; flex-wrap: wrap; font-size: 14px; }
+.huvudnav a { padding: 10px 9px; border-radius: 6px; color: var(--text-2); }
 .huvudnav a:hover { background: var(--yta-2); text-decoration: none; }
 .huvudnav a.aktiv { background: var(--bla-ljus); color: var(--bla-mork); font-weight: 600; }
-.toppsok { flex: 1 1 240px; display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--linje); border-radius: 6px; padding: 0 12px; min-height: 40px; }
+.toppsok { flex: 1 1 170px; display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--linje); border-radius: 6px; padding: 0 12px; min-height: 40px; }
 .toppsok input[type=search] { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: var(--text); min-width: 0; padding: 0; }
 .toppsok:focus-within { border-color: var(--bla); box-shadow: 0 0 0 3px var(--bla-ljus); }
 .konto { display: flex; align-items: center; gap: 12px; font-size: 14px; }
@@ -476,3 +476,15 @@ mark.aktuell { background: #F7B955; box-shadow: 0 0 0 2px var(--orange); }
 details.allapar { padding: 8px 20px 16px; }
 details.allapar summary { cursor: pointer; color: var(--bla); font-size: 14px; margin-bottom: 8px; }
 .statlista li.markerad { background: #EEF4FF; }
+
+/* Lagar, Lagrådet och EU */
+.lrstatus { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #EEF1F6; color: var(--text); margin: 4px 0; }
+.lrstatus.lr-kritiskt, .lrstatus.lr-foljer_inte { background: #FBE3E6; color: #8A1328; }
+.lrstatus.lr-utan_erinran, .lrstatus.lr-foljer { background: #DFF3E8; color: #0F5E36; }
+.lrstatus.lr-foljer_i_huvudsak, .lrstatus.lr-foljer_delvis, .lrstatus.lr-synpunkter { background: #FFF2D6; color: #6B4A00; }
+.lrstatus.lr-eu { background: #E3ECFB; color: #123E8C; }
+.statlista .lrstatus { align-self: flex-start; }
+q.citat { display: block; font-size: 13px; color: var(--dampad); quotes: "”" "”"; margin-top: 2px; }
+.faktakort ul.laglista, .laglista { list-style: none; padding: 0; margin: 0; }
+.laglista li { padding: 3px 0; font-size: 14px; }
+.laglista .tagg { font-size: 11px; margin-right: 4px; }

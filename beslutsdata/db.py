@@ -33,6 +33,10 @@ _NYA_KOLUMNER = [
     ("dokument", "statsrad", "VARCHAR(100)"),
     ("beslut", "utfall", "TEXT"),
     ("beslut", "kammarbeslut", "TEXT"),
+    ("regelfakta", "lagradet", "JSON"),
+    ("regelfakta", "lagradet_status", "VARCHAR(30)"),
+    ("regelfakta", "eu", "JSON"),
+    ("regelfakta", "eu_genomfor", "BOOLEAN"),
 ]
 
 

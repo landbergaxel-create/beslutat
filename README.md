@@ -25,6 +25,9 @@ regioner, ska kunna läggas till som egna moduler.
 - Gratis förädling (ingen AI, inga kostnader):
   - **Riksdagens metadata:** vilket departement och statsråd som lade fram propositionen, utfallet ("Bifall till propositionen") och kammarens beslut. Regeringen (`/regeringen`) visar förslagen per departement och statsråd.
   - **Röstanalys** på statistiksidan: vilka partikonstellationer som bildar majoritet, oväntade allianser (två partier som sällan röstar lika men stod tillsammans) och tillkännagivanden till regeringen, med motionärernas partier. Beslutssidan märker tillkännagivanden och visar majoriteten vid varje omröstning.
+  - **Lagar** (`/lagar`, `/lag/{sfs}`): vilka lagar varje beslut inför, ändrar eller upphäver, ur rubrikerna på propositionens lagförslag. Mest ändrade lagar, nya lagar och en sida per lag med alla beslut som rör den och länk till lagen.nu.
+  - **Lagrådet** (`/lagar?vy=lagradet`): vad Lagrådet tyckte och om regeringen följde det, ordagrant ur propositionens avsnitt "Lagrådet". Förslag där Lagrådet var kritiskt lyfts fram.
+  - **EU-rätt** (`/lagar?vy=eu`): beslut som genomför EU-rätt enligt propositionens egen sammanfattning, och de EU-rättsakter propositionerna hänvisar till, med länk till EUR-Lex.
   - **Fakta ur dokumenten** (`regelfakta.py`): när beslutet börjar gälla, meningar med belopp ur konsekvensavsnittet och remissinstansernas synpunkter, allt ordagrant med länk till avsnittet. Datum som bara utredningen eller remissinstanserna nämner räknas inte, och "den dag som regeringen bestämmer" visas som det. Används på beslutssidan och i `/kommande?vy=ikraft`.
 - AI-förädling (kräver `ANTHROPIC_API_KEY`, ersätter de regelbaserade fakta där den finns): för varje beslut plockas fakta ut ur propositionen och betänkandet:
   - **teman** som är mer specifika än politikområdena (`/teman`, `/tema/{slug}`)
@@ -99,7 +102,7 @@ beslutsdata/
   ledamoter.py       Beräkningar per ledamot
   dokumenttext.py    Gör om Riksdagens dokument-HTML till avsnitt (både PDF-omvandlad och strukturerad)
   sok.py             Fulltextsökning och markering av träffar
-  regelfakta.py      Ikraftträdande, belopp och remissinstanser med fasta regler
+  regelfakta.py      Ikraftträdande, belopp, remissinstanser, lagar, Lagrådet och EU-rätt med fasta regler
   analys.py          AI-förädling: teman och fakta ur propositionerna
   kallor/
     base.py          Gränssnitt + dataklasser som alla källor översätter till

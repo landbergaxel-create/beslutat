@@ -306,3 +306,24 @@ class Regelfakta(Base):
     belopp: Mapped[list] = mapped_column(JSON, default=list)
     remiss: Mapped[list] = mapped_column(JSON, default=list)
     remiss_antal: Mapped[int] = mapped_column(Integer, default=0)
+    lagradet: Mapped[dict | None] = mapped_column(JSON)  # {status, text, meningar, avsnitt}
+    lagradet_status: Mapped[str | None] = mapped_column(String(30), index=True)
+    eu: Mapped[dict | None] = mapped_column(JSON)  # {genomfor, mening, akter: [{namn, antal, url}]}
+    eu_genomfor: Mapped[bool | None] = mapped_column(Boolean, index=True)
+
+
+class Lagandring(Base):
+    """En lag som ett beslut inför, ändrar eller upphäver – ur propositionens lagförslag."""
+
+    __tablename__ = "lagandring"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    beslut_id: Mapped[int] = mapped_column(ForeignKey("beslut.id", ondelete="CASCADE"), index=True)
+    nyckel: Mapped[str] = mapped_column(String(300), index=True)  # "1962-700" eller namnets slug
+    sfs: Mapped[str | None] = mapped_column(String(20))
+    namn: Mapped[str] = mapped_column(String(400))  # "brottsbalken", "utlänningslagen"
+    typ: Mapped[str] = mapped_column(String(20))  # ändring | ny | upphävande
+    rubrik: Mapped[str] = mapped_column(Text)
+    avsnitt: Mapped[str | None] = mapped_column(String(20))
+
+    beslut: Mapped["Beslut"] = relationship()

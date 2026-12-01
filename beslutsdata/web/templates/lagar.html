@@ -1,0 +1,97 @@
+{% extends "bas.html" %}
+{% from "_makron.html" import stapelrad %}
+{% block titel %}Lagar – Politiska beslut{% endblock %}
+{% block innehall %}
+<div style="margin-bottom: 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">Lagar</h1>
+  <p class="meta" style="margin: 0; max-width: 78ch">Vilka lagar riksdagens beslut ändrar, vad Lagrådet tyckte om förslagen och vilka beslut som genomför EU-rätt. Uppgifterna är hämtade ordagrant ur regeringens propositioner.</p>
+</div>
+
+<nav class="flikrad" aria-label="Visa" style="margin-bottom: 16px; border-bottom: 1px solid var(--linje)">
+  {% for k, namn in vyer.items() %}<a href="/lagar{{ '?vy=' ~ k if k != 'lagar' }}" class="{{ 'vald' if vy == k }}">{{ namn }}</a>{% endfor %}
+</nav>
+
+{% if vy == 'lagar' %}
+<form class="filterrad" method="get" action="/lagar">
+  <label class="sr" for="lagq">Sök lag</label>
+  <input id="lagq" type="search" name="q" value="{{ q }}" placeholder="Sök lag, t.ex. brottsbalken" style="flex: 1 1 260px">
+  <button class="knapp liten">Sök</button>
+</form>
+<div class="statgrid">
+  <section class="panel sektion" aria-labelledby="mest">
+    <div class="panelhuvud"><h2 id="mest">Mest ändrade lagar</h2><span class="dampad" style="font-size: 13px">{{ lagar|length }} lagar</span></div>
+    <p class="beskrivning">Antal beslut som ändrar lagen.</p>
+    <div class="staplar">
+      {% for l in lagar[:40] %}{{ stapelrad(l.namn ~ (' (' ~ l.sfs ~ ')' if l.sfs else ''), l.antal, max_antal, l.antal ~ (' beslut' if l.antal == 1 else ' beslut'), false, '/lag/' ~ l.nyckel) }}{% else %}<p class="dampad">Inga lagar hittades.</p>{% endfor %}
+    </div>
+  </section>
+  <section class="panel sektion" aria-labelledby="nya">
+    <div class="panelhuvud"><h2 id="nya">Nya lagar</h2></div>
+    <ol class="statlista">
+      {% for la, b in nya %}
+      <li><a href="/beslut/{{ b.id }}">{{ la.namn[0]|upper }}{{ la.namn[1:] }}</a>
+        <span class="dampad"><span class="mono">{{ b.beteckning }}</span> · {{ ('beslutad ' ~ (b.beslutsdatum|kort_datum)) if b.beslutsdatum else 'kommande' }}</span></li>
+      {% else %}<li class="dampad">Inga nya lagar.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+
+{% elif vy == 'lagradet' %}
+<section class="panel sektion" aria-labelledby="fordel">
+  <div class="panelhuvud"><h2 id="fordel">Lagrådets granskning</h2></div>
+  <p class="beskrivning">Lagrådet granskar regeringens lagförslag innan de lämnas till riksdagen. Så här gick det, enligt propositionernas avsnitt om Lagrådet.</p>
+  <div class="staplar">
+    {% set maxf = fordelning.values()|max if fordelning else 1 %}
+    {% for k in ordning %}{{ stapelrad(statustext[k], fordelning[k], maxf, fordelning[k] ~ ' beslut') }}{% endfor %}
+  </div>
+</section>
+<div class="statgrid">
+  <section class="panel sektion" aria-labelledby="krit">
+    <div class="panelhuvud"><h2 id="krit">Lagrådet var kritiskt</h2><span class="dampad" style="font-size: 13px">{{ kritiska|length }} st</span></div>
+    <ol class="statlista">
+      {% for r, b in kritiska %}
+      <li><a href="/beslut/{{ b.id }}">{{ b.titel }}</a>
+        <span class="dampad"><span class="mono">{{ b.beteckning }}</span>{% if b.beslutsdatum %} · {{ b.beslutsdatum|kort_datum }}{% endif %}{% if b.utfall %} · {{ b.utfall|truncate(60) }}{% endif %}</span>
+        <span class="lrstatus lr-{{ r.lagradet.status }}">{{ r.lagradet.text }}</span>
+        {% for m in r.lagradet.meningar[:2] %}<q class="citat">{{ m }}</q>{% endfor %}</li>
+      {% else %}<li class="dampad">Inga i urvalet.</li>{% endfor %}
+    </ol>
+  </section>
+  <section class="panel sektion" aria-labelledby="ovr">
+    <div class="panelhuvud"><h2 id="ovr">Övriga förslag</h2></div>
+    <ol class="statlista">
+      {% for r, b in ovriga[:30] %}
+      <li><a href="/beslut/{{ b.id }}">{{ b.titel }}</a>
+        <span class="dampad"><span class="mono">{{ b.beteckning }}</span>{% if b.beslutsdatum %} · {{ b.beslutsdatum|kort_datum }}{% endif %}</span>
+        <span class="lrstatus lr-{{ r.lagradet.status }}">{{ r.lagradet.text }}</span></li>
+      {% endfor %}
+    </ol>
+  </section>
+</div>
+
+{% else %}
+<div class="statgrid">
+  <section class="panel sektion" aria-labelledby="genomf">
+    <div class="panelhuvud"><h2 id="genomf">Genomför EU-rätt</h2><span class="dampad" style="font-size: 13px">{{ genomfor|length }} beslut</span></div>
+    <p class="beskrivning">Beslut där propositionens sammanfattning säger att förslagen genomför eller anpassar svensk lag till EU-rätt.</p>
+    <ol class="statlista">
+      {% for r, b in genomfor %}
+      <li><a href="/beslut/{{ b.id }}">{{ b.titel }}</a>
+        <span class="dampad"><span class="mono">{{ b.beteckning }}</span>{% if b.beslutsdatum %} · {{ b.beslutsdatum|kort_datum }}{% endif %}</span>
+        <q class="citat">{{ r.eu.mening }}</q></li>
+      {% else %}<li class="dampad">Inga beslut i urvalet.</li>{% endfor %}
+    </ol>
+  </section>
+  <section class="panel sektion" aria-labelledby="akter">
+    <div class="panelhuvud"><h2 id="akter">EU-rättsakter som återkommer</h2></div>
+    <p class="beskrivning">Direktiv och förordningar som propositionerna hänvisar till, med länk till EUR-Lex.</p>
+    <ol class="statlista">
+      {% for a in akter %}
+      <li>{% if a.url %}<a href="{{ a.url }}" rel="noopener" target="_blank">{{ a.namn[0]|upper }}{{ a.namn[1:] }}</a>{% else %}{{ a.namn }}{% endif %}
+        <span class="dampad">{{ a.beslut|length }} {{ 'beslut' }}: {% for b in a.beslut[:4] %}<a href="/beslut/{{ b.id }}" class="mono">{{ b.beteckning }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if a.beslut|length > 4 %} …{% endif %}</span></li>
+      {% else %}<li class="dampad">Inga EU-rättsakter i urvalet.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

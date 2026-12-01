@@ -1,0 +1,19 @@
+{% extends "bas.html" %}
+{% block titel %}{{ lag.namn[0]|upper }}{{ lag.namn[1:] }} – Politiska beslut{% endblock %}
+{% block innehall %}
+<a href="/lagar" class="tillbaka">← Alla lagar</a>
+<div style="margin: 8px 0 16px">
+  <h1 style="font-size: 26px; margin-bottom: 6px">{{ lag.namn[0]|upper }}{{ lag.namn[1:] }}{% if lag.sfs %} <span class="mono dampad" style="font-size: 16px">SFS {{ lag.sfs }}</span>{% endif %}</h1>
+  <p class="meta" style="margin: 0">{{ beslut|length }} {{ 'beslut' }} i databasen rör lagen.{% if lag.sfs %} <a href="https://lagen.nu/{{ lag.sfs }}" rel="noopener" target="_blank">Läs lagen på lagen.nu</a>{% endif %}</p>
+</div>
+<section class="panel">
+  <ul class="sparlista" style="padding: 4px 24px 12px">
+    {% for la, b in beslut %}{% set r = regel.get(b.id) %}
+    <li><a href="/beslut/{{ b.id }}">{{ b.titel }}</a>
+      <span class="meta"><span class="tagg">{{ lagtyper[la.typ] }}</span> <span class="mono">{{ b.beteckning }}</span> · {{ ('beslutat ' ~ (b.beslutsdatum|kort_datum)) if b.beslutsdatum else 'kommande' }}{% if r and r.forsta_ikraft %} · börjar gälla {{ r.forsta_ikraft.isoformat()|datumtext }}{% endif %}{% if b.utfall %} · {{ b.utfall|truncate(70) }}{% endif %}</span>
+      {% if r and r.lagradet %}<span class="lrstatus lr-{{ r.lagradet.status }}">{{ r.lagradet.text }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

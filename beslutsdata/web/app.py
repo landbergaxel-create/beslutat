@@ -33,6 +33,7 @@ from ..models import (
     Analys,
     BeslutTema,
     Dokument,
+    Lagandring,
     Person,
     Rost,
     Regelfakta,
@@ -779,6 +780,76 @@ def regeringen(request: Request, db: Session = Depends(get_db), anv=Depends(inlo
                 max_antal=max([len(d["beslut"]) for d in lista] + [1]))
 
 
+# --- Lagar, Lagrådet och EU-rätt -------------------------------------------------------
+
+LAGVYER = {"lagar": "Lagar som ändras", "lagradet": "Lagrådets granskning", "eu": "EU-rätt"}
+LAGTYPER = {"ändring": "Ändras", "ny": "Ny lag", "upphävande": "Upphävs"}
+
+
+@app.get("/lagar")
+def lagar_sida(request: Request, vy: str = "lagar", q: str = "", db: Session = Depends(get_db), anv=Depends(inloggad)):
+    from ..regelfakta import LAGRADET_STATUS
+
+    vy = vy if vy in LAGVYER else "lagar"
+    data: dict = {}
+    if vy == "lagar":
+        fraga = (select(Lagandring.nyckel, func.min(Lagandring.namn), func.min(Lagandring.sfs),
+                        func.count(func.distinct(Lagandring.beslut_id)), func.max(Beslut.beslutsdatum))
+                 .join(Beslut, Beslut.id == Lagandring.beslut_id)
+                 .where(Lagandring.typ != "ny").group_by(Lagandring.nyckel))
+        if q.strip():
+            fraga = fraga.where(Lagandring.namn.ilike(f"%{q.strip()}%"))
+        rader = db.execute(fraga.order_by(func.count(func.distinct(Lagandring.beslut_id)).desc(), func.min(Lagandring.namn))).all()
+        data["lagar"] = [{"nyckel": n, "namn": namn, "sfs": sfs, "antal": a, "senast": d} for n, namn, sfs, a, d in rader]
+        data["nya"] = db.execute(
+            select(Lagandring, Beslut).join(Beslut, Beslut.id == Lagandring.beslut_id)
+            .where(Lagandring.typ == "ny").order_by(Beslut.beslutsdatum.desc().nulls_first()).limit(30)
+        ).all()
+        data["max_antal"] = max([r["antal"] for r in data["lagar"]] + [1])
+    else:
+        villkor = Regelfakta.lagradet_status.is_not(None) if vy == "lagradet" else Regelfakta.eu.is_not(None)
+        rader = db.execute(
+            select(Regelfakta, Beslut).join(Beslut, Beslut.id == Regelfakta.beslut_id).where(villkor)
+            .order_by(Beslut.beslutsdatum.desc().nulls_first())
+        ).all()
+        if vy == "lagradet":
+            ordning = list(LAGRADET_STATUS)
+            data["fordelning"] = Counter(r.lagradet_status for r, _ in rader)
+            data["kritiska"] = [(r, b) for r, b in rader if r.lagradet_status in ("kritiskt", "foljer_inte")]
+            data["ovriga"] = [(r, b) for r, b in rader if r.lagradet_status not in ("kritiskt", "foljer_inte")]
+            data["ordning"] = [k for k in ordning if data["fordelning"][k]]
+            data["statustext"] = LAGRADET_STATUS
+        else:
+            data["genomfor"] = [(r, b) for r, b in rader if r.eu_genomfor]
+            akter: dict[str, dict] = {}
+            for r, b in rader:
+                for a in r.eu.get("akter", []):
+                    if a["antal"] >= 2:
+                        x = akter.setdefault(a["namn"], {**a, "beslut": []})
+                        x["beslut"].append(b)
+            data["akter"] = sorted(akter.values(), key=lambda a: (-len(a["beslut"]), a["namn"]))[:30]
+    return visa(request, "lagar.html", anv, aktiv="lagar", vy=vy, vyer=LAGVYER, q=q, lagtyper=LAGTYPER, **data)
+
+
+@app.get("/lag/{nyckel}")
+def lag_sida(nyckel: str, request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    rader = db.execute(
+        select(Lagandring, Beslut).join(Beslut, Beslut.id == Lagandring.beslut_id)
+        .where(Lagandring.nyckel == nyckel)
+        .order_by(Beslut.beslutsdatum.desc().nulls_first(), Beslut.planerat_beslut)
+    ).all()
+    if not rader:
+        raise HTTPException(404, "Lagen finns inte i databasen")
+    lag = rader[0][0]
+    sedda, beslut = set(), []
+    for la, b in rader:
+        if b.id not in sedda:
+            sedda.add(b.id)
+            beslut.append((la, b))
+    return visa(request, "lag.html", anv, aktiv="lagar", lag=lag, beslut=beslut, lagtyper=LAGTYPER,
+                regel={r.beslut_id: r for r in db.scalars(select(Regelfakta).where(Regelfakta.beslut_id.in_(sedda)))})
+
+
 # --- Teman -------------------------------------------------------------------------
 
 @app.get("/teman")
@@ -955,6 +1026,8 @@ def detalj(beslut_id: int, request: Request, flik: str = "beslutet", db: Session
         request, "beslut.html", anv,
         analys=analys.data if analys else None,
         regel=regel if regel and (regel.ikraft or regel.belopp or regel.remiss) else None,
+        lagfakta=regel if regel and (regel.lagradet or regel.eu) else None,
+        lagandringar=db.scalars(select(Lagandring).where(Lagandring.beslut_id == beslut.id).order_by(Lagandring.id)).all(),
         kalla=_kallankar(beslut),
         teman=[bt.tema for bt in beslut.teman],
         aktiv="beslut" if beslut.beslutsdatum else "kommande",
