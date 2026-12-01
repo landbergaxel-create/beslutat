@@ -70,3 +70,17 @@
   <span class="portratt tomt" style="width: {{ storlek }}px; height: {{ (storlek * 1.25)|int }}px" aria-hidden="true"></span>
   {%- endif -%}
 {%- endmacro %}
+
+
+{# Ämnen i sidofältet. `lank(a, vald)` ger adressen för ett ämne; `valda` markeras. #}
+{% macro amnesmeny(raknare, valda, lank, alla_lank=none, fot=none) -%}
+<section class="panel amnesmeny" aria-labelledby="amnesrubrik">
+  <div class="panelhuvud" style="padding: 14px 20px"><h2 id="amnesrubrik">Ämnen</h2>{% if alla_lank and valda %}<a href="{{ alla_lank }}" style="font-size: 13px">Visa alla</a>{% endif %}</div>
+  <ul class="amneslista">
+    {% for a, n in raknare %}{% set vald = a in valda %}
+    <li><a href="{{ lank(a, vald) }}" class="{{ 'vald' if vald }}"{% if vald %} aria-current="true"{% endif %}><span>{{ a }}</span><span class="mono antal">{{ n }}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% if fot %}<div class="amnesfot">{{ fot }}</div>{% endif %}
+</section>
+{%- endmacro %}

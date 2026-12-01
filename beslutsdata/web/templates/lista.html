@@ -1,17 +1,11 @@
 {% extends "bas.html" %}
-{% from "_makron.html" import rosttagg, ministapel, stjarna %}
+{% from "_makron.html" import rosttagg, ministapel, stjarna, amnesmeny %}
 {% block titel %}Beslut – Politiska beslut{% endblock %}
 {% block innehall %}
-<nav class="filterrad" aria-label="Ämnen">
-  <span class="etikett">Ämnen</span>
-  {% for a in alla_amnen %}
-    {% set vald = a in amnen %}
-    <a class="chip {{ 'vald' if vald }}" aria-pressed="{{ 'true' if vald else 'false' }}"
-       href="{{ lank(amnen=(amnen|reject('equalto', a)|list) if vald else amnen + [a]) }}">{{ a }}</a>
-  {% endfor %}
-  {% if amnen %}<a href="{{ lank(amnen=[]) }}" style="font-size: 13px">Visa alla</a>{% endif %}
-</nav>
-
+{% macro amneslank(a, vald) %}{{ lank(amnen=(amnen|reject('equalto', a)|list) if vald else amnen + [a]) }}{% endmacro %}
+<div class="tvakol amneslayout">
+  <aside class="sida smal">{{ amnesmeny(amnesraknare, amnen, amneslank, lank(amnen=[])) }}</aside>
+  <div class="huvud">
 <form class="filterrad" method="get" action="/beslut">
   <label class="sr" for="q">Sök</label>
   <input id="q" type="search" name="q" value="{{ q }}" placeholder="Sök i titel, sammanfattning eller beteckning" style="flex: 1 1 280px">
@@ -83,4 +77,6 @@
   </nav>
   {% endif %}
 </section>
+  </div>
+</div>
 {% endblock %}

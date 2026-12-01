@@ -507,3 +507,19 @@ q.citat { display: block; font-size: 13px; color: var(--dampad); quotes: "”" "
   .huvudnav { gap: 0; font-size: 13.5px; }
   .huvudnav > a, .rullmeny summary { padding: 8px 6px; }
 }
+
+/* Ämnen i sidofältet (startsidan och Beslut) */
+.tvakol > .sida.smal { flex: 1 1 250px; max-width: 300px; }
+.amneslayout > .sida { order: 2; }
+.amneslista { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; }
+.amneslista a { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-radius: 6px; color: var(--text-2); font-size: 14px; }
+.amneslista a:hover { background: var(--yta-2); text-decoration: none; }
+.amneslista a.vald { background: var(--bla-ljus); color: var(--bla-mork); font-weight: 600; }
+.amneslista .antal { color: var(--dampad); font-size: 12px; }
+.amneslista a.vald .antal { color: var(--bla-mork); }
+.amnesfot { border-top: 1px solid var(--linje-svag); padding: 10px 20px 14px; font-size: 13px; }
+@media (max-width: 900px) {
+  .tvakol.amneslayout > .sida.smal { order: 0; max-width: none; flex-basis: 100%; }
+  .amneslista { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 10px 14px 14px; }
+  .amneslista a { border: 1px solid var(--linje); padding: 5px 10px; font-size: 13px; }
+}

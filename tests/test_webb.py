@@ -296,3 +296,12 @@ def test_toppmeny_och_startsida(klient):
     assert '<summary class="">' in klient.get("/lagar").text
     # Ämnesraden är borttagen från startsidan.
     assert 'aria-label="Ämnen"' not in sida
+
+
+def test_amnen_i_sidofalt(klient):
+    start = klient.get("/").text
+    assert 'class="panel amnesmeny"' in start and 'href="/beslut?amne=Skola%20och%20forskning"' in start
+    lista = klient.get("/beslut?amne=Skola och forskning").text
+    meny = lista.split('class="panel amnesmeny"', 1)[1].split("</section>", 1)[0]
+    assert 'class="vald" aria-current="true"><span>Skola och forskning</span><span class="mono antal">1</span>' in meny
+    assert "Visa alla" in meny

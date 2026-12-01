@@ -1,5 +1,5 @@
 {% extends "bas.html" %}
-{% from "_makron.html" import rosttagg, ministapel, partistapel, stjarna, reservationstext, partichips %}
+{% from "_makron.html" import rosttagg, ministapel, partistapel, stjarna, reservationstext, partichips, amnesmeny %}
 {% block innehall %}
 <div class="tvakol">
   <div class="huvud">
@@ -77,6 +77,9 @@
   </div>
 
   <aside class="sida">
+    {% macro amneslank(a, vald) %}/beslut?amne={{ a|urlencode }}{% endmacro %}
+    {% set fot %}{% if anv %}<a href="/profil">Välj mina ämnen</a>{% else %}<a href="/registrera">Skapa konto för att bevaka ämnen</a>{% endif %}{% endset %}
+    {{ amnesmeny(amnesraknare, mina_amnen, amneslank, none, fot) }}
     <section class="panel" aria-labelledby="kom">
       <div class="panelhuvud" style="padding: 16px 20px">
         <h2 id="kom">Kommande omröstningar</h2>

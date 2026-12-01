@@ -320,6 +320,16 @@ def _sparade_id(db: Session, anv: Anvandare | None) -> set[int]:
     return set(db.scalars(select(SparatBeslut.beslut_id).where(SparatBeslut.anvandare_id == anv.id)))
 
 
+def _amnesraknare(db: Session) -> list[tuple[str, int]]:
+    """Ämnena som finns i databasen och antal fattade beslut i varje."""
+    per_utskott = dict(db.execute(
+        select(Beslut.ansvarig, func.count(Beslut.id))
+        .where(Beslut.ansvarig.is_not(None), Beslut.beslutsdatum.is_not(None)).group_by(Beslut.ansvarig)
+    ).all())
+    ut = [(a, sum(per_utskott.get(u, 0) for u in utskott)) for a, utskott in AMNEN.items()]
+    return [(a, n) for a, n in ut if n]
+
+
 def _amnen_i_databasen(db: Session) -> list[str]:
     finns = set(db.scalars(select(Beslut.ansvarig).where(Beslut.ansvarig.is_not(None)).distinct()))
     return [a for a, utskott in AMNEN.items() if finns.intersection(utskott)]
@@ -359,7 +369,7 @@ def start(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
         huvud=huvud,
         ovriga=kort[1:],
         filtrerat=filtrerat,
-        mina_amnen=mina_amnen,
+        mina_amnen=mina_amnen, amnesraknare=_amnesraknare(db),
         mitt_parti=mitt_parti,
         kommande=_kommande_per_dag(db.scalars(_kommande_fraga().limit(8)).all()),
         antal_kommande=db.scalar(select(func.count(Beslut.id)).where(*_kommande_villkor())) or 0,
@@ -456,7 +466,7 @@ def lista(request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)
         request, "lista.html", anv,
         aktiv="beslut", **sok, **_alternativ(db),
         kort=_kort(db, sok["rader"], mitt_parti),
-        mitt_parti=mitt_parti,
+        mitt_parti=mitt_parti, amnesraknare=_amnesraknare(db),
         lank=lank, kolumnlank=kolumnlank, sparade=_sparade_id(db, anv),
     )
 
