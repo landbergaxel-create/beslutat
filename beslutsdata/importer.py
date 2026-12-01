@@ -11,8 +11,8 @@ from collections import Counter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .kallor.base import BeslutData, Kalla, OrganInfo, VoteringData
-from .models import Beslut, Beslutspunkt, Organ, Person, Rost, Votering
+from .kallor.base import BeslutData, DokumentData, Kalla, OrganInfo, VoteringData
+from .models import Beslut, Beslutspunkt, Dokument, Organ, Person, Rost, Textavsnitt, Votering
 
 log = logging.getLogger(__name__)
 
@@ -106,7 +106,40 @@ def spara_beslut(
         for v in p.voteringar:
             punkt.voteringar.append(_bygg_votering(v, personer))
         beslut.punkter.append(punkt)
+    _spara_dokument(s, beslut, data.dokument)
     return beslut
+
+
+def _spara_dokument(s: Session, beslut: Beslut, dokument: list[DokumentData]) -> None:
+    """Uppdaterar dokumentlistan. Texten hämtas bara för dokument som saknar den,
+    så en stor proposition laddas inte ner på nytt vid varje uppdatering."""
+    befintliga = {d.extern_id: d for d in beslut.dokument}
+    behall = set()
+    for i, dd in enumerate(dokument):
+        d = befintliga.get(dd.extern_id)
+        if d is None:
+            d = Dokument(extern_id=dd.extern_id, text_hamtad=False)
+            beslut.dokument.append(d)
+        behall.add(dd.extern_id)
+        d.ordning = i
+        for falt in ("typ", "titel", "beteckning", "undertitel", "datum", "pdf_url", "webb_url"):
+            setattr(d, falt, getattr(dd, falt))
+        if not d.text_hamtad and dd.hamta_text is not None:
+            try:
+                t = dd.hamta_text()
+            except Exception:  # noqa: BLE001 – försök igen vid nästa uppdatering
+                log.exception("Kunde inte hämta text för %s", dd.extern_id)
+                continue
+            d.sammanfattning = t.sammanfattning
+            d.avsnitt = [
+                Textavsnitt(ordning=j, nr=a.nr, rubrik=a.rubrik[:2000], niva=a.niva, sida=a.sida,
+                            parti=a.parti, text=a.text)
+                for j, a in enumerate(t.avsnitt)
+            ]
+            d.text_hamtad = True
+    for d in list(beslut.dokument):
+        if d.extern_id not in behall:
+            beslut.dokument.remove(d)
 
 
 def berika_personer(s: Session, kalla: str, uppgifter: dict[str, dict]) -> int:

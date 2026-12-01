@@ -15,6 +15,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -29,11 +30,16 @@ from ..models import (
     Anvandare,
     Beslut,
     Beslutspunkt,
+    Dokument,
     Person,
     Rost,
     SparatBeslut,
+    Textavsnitt,
     Votering,
 )
+from ..sok import TYPER as SOKTYPER
+from ..sok import TYPNAMN, markera, rakna, sok
+from ..sok import utdrag as _sok_utdrag
 
 HAR = Path(__file__).parent
 SVERIGE = ZoneInfo("Europe/Stockholm")
@@ -124,7 +130,27 @@ def _utdrag(text: str | None, langd: int = 260) -> str:
     return forsta[:langd].rsplit(" ", 1)[0].rstrip(",.;:") + " …"
 
 
+def _textblock(text_: str | None, q: str = "") -> Markup:
+    """Avsnittstext -> HTML. Block åtskiljs av tom rad; "### " = underrubrik;
+    rader som börjar med • eller – blir punkter. Sökträffar markeras."""
+    ut = []
+    for block in (text_ or "").split("\n\n"):
+        block = block.strip()
+        if not block:
+            continue
+        if block.startswith("### "):
+            ut.append(f'<h4 class="underrubrik">{markera(block[4:], q)}</h4>')
+        elif block[:1] in ("•", "–", "-") and len(block) > 2:
+            ut.append(f'<p class="listpunkt">{markera(block[1:].strip(), q)}</p>')
+        else:
+            ut.append(f"<p>{markera(block, q)}</p>")
+    return Markup("\n".join(ut))
+
+
 mallar.env.filters["kort_datum"] = _kort_datum
+mallar.env.filters["textblock"] = _textblock
+mallar.env.filters["markera"] = markera
+mallar.env.filters["sokutdrag"] = lambda t, q, n=300: _sok_utdrag(t, q, n)
 mallar.env.filters["utdrag"] = _utdrag
 mallar.env.globals["partinamn"] = PARTINAMN
 
@@ -674,23 +700,138 @@ def parti_sida(kod: str, request: Request, period: str = "", db: Session = Depen
     )
 
 
+# --- Dokument: läsläge och sök ---------------------------------------------------
+
+@app.get("/dokument/{dokument_id}")
+def dokument_sida(dokument_id: int, request: Request, q: str = "", kap: int = 0, avsnitt: int | None = None,
+                  db: Session = Depends(get_db), anv=Depends(inloggad)):
+    d = db.scalar(select(Dokument).where(Dokument.id == dokument_id)
+                  .options(selectinload(Dokument.avsnitt), selectinload(Dokument.beslut)))
+    if d is None or not d.avsnitt:
+        raise HTTPException(404, "Dokumentet finns inte eller saknar text")
+    q = q.strip()
+    kapitel = _kapitel(d.avsnitt, dela=d.typ != "debatt")
+    kap = min(max(kap, 0), len(kapitel) - 1)
+    traffar = {a.id: rakna(a.rubrik + " " + a.text, q) for a in d.avsnitt} if q else {}
+    kap_for = {a.id: i for i, k in enumerate(kapitel) for a in k}
+    if avsnitt is not None:  # länk till ett visst avsnitt (t.ex. från beslutssidan)
+        kap = next((kap_for[a.id] for a in d.avsnitt if a.ordning == avsnitt), kap)
+    totalt = sum(traffar.values())
+    # Börja på första kapitlet med träffar om inget kapitel valts.
+    if q and "kap" not in request.query_params and avsnitt is None and totalt:
+        kap = next(i for i, k in enumerate(kapitel) if any(traffar.get(a.id) for a in k))
+    kap_traffar = [sum(traffar.get(a.id, 0) for a in k) for k in kapitel]
+    forra = max((i for i in range(kap) if kap_traffar[i]), default=None)
+    nasta = min((i for i in range(kap + 1, len(kapitel)) if kap_traffar[i]), default=None)
+    return visa(
+        request, "dokument.html", anv,
+        aktiv="beslut", d=d, q=q, kap=kap, kapitel=kapitel, aktuellt=kapitel[kap],
+        traffar=traffar, totalt=totalt, kap_for=kap_for, kap_traffar=kap_traffar,
+        forra=forra, nasta=nasta, typnamn=TYPNAMN,
+    )
+
+
+@app.get("/sok")
+def sok_sida(request: Request, q: str = "", period: str = "", amne: str = "", sortering: str = "relevans",
+             sida: int = 1, db: Session = Depends(get_db), anv=Depends(inloggad)):
+    valda = [t for t in request.query_params.getlist("typ") if t in SOKTYPER] or list(SOKTYPER)
+    perioder = db.scalars(
+        select(Beslut.period).where(Beslut.period.is_not(None)).distinct().order_by(Beslut.period.desc())
+    ).all()
+    period = period if period in perioder else ""
+    amne = amne if amne in AMNEN else ""
+    sida = max(1, sida)
+    grupper, totalt = sok(db, q, valda, period or None, amne or None,
+                          "nyast" if sortering == "nyast" else "relevans", sida)
+    per_sida = 15
+
+    def lank(**andra) -> str:
+        p = [("q", q), ("period", period), ("amne", amne), ("sortering", sortering)]
+        p = [(k, andra.pop(k)) if k in andra else (k, v) for k, v in p]
+        p += [("typ", t) for t in valda] + list(andra.items())
+        return "/sok?" + urlencode([(k, v) for k, v in p if v not in ("", None)])
+
+    return visa(
+        request, "sok.html", anv,
+        aktiv="", q=q, grupper=grupper, totalt=totalt, valda=valda, soktyper=SOKTYPER,
+        period=period, perioder=perioder, amne=amne, alla_amnen=_amnen_i_databasen(db),
+        sortering=sortering, sida=sida, sidor=max(1, math.ceil(totalt / per_sida)), lank=lank,
+        typnamn=TYPNAMN,
+    )
+
+
 # --- Detaljsida --------------------------------------------------------------
 
+def _kapitel(avsnitt: list[Textavsnitt], dela: bool = True, max_tecken: int | None = None) -> list[list[Textavsnitt]]:
+    """Delar ett dokuments avsnitt i kapitel: varje avsnitt på nivå 1 börjar ett nytt.
+    Stora propositioner blir då läsbara kapitel för kapitel i stället för en enorm sida."""
+    if not dela:
+        return [list(avsnitt)] if avsnitt else []
+    kapitel: list[list[Textavsnitt]] = []
+    for a in avsnitt:
+        if not kapitel or a.niva == 1:
+            kapitel.append([a])
+        else:
+            kapitel[-1].append(a)
+    # Mycket stora kapitel delas vid underavsnitten (nivå 2), så att sidorna laddar snabbt.
+    uppdelade: list[list[Textavsnitt]] = []
+    for k in kapitel:
+        grans = KAPITEL_MAX_TECKEN if max_tecken is None else max_tecken
+        if grans <= 0 or sum(len(a.text) for a in k) <= grans or not any(a.niva == 2 for a in k[1:]):
+            uppdelade.append(k)
+            continue
+        for a in k:
+            if not uppdelade or a is k[0] or a.niva == 2:
+                uppdelade.append([a])
+            else:
+                uppdelade[-1].append(a)
+    return uppdelade
+
+
+KAPITEL_MAX_TECKEN = 60_000
+
+
+def _flikar(beslut: Beslut) -> list[dict]:
+    dok = beslut.dokument
+    flikar = [{"kod": "beslutet", "namn": "Beslutet", "antal": f"{len(beslut.punkter)} punkter" if beslut.punkter else ""}]
+    huvud = next((d for d in dok if d.typ in ("prop", "skr")), None)
+    if huvud:
+        flikar.append({"kod": "proposition", "namn": "Propositionen" if huvud.typ == "prop" else "Skrivelsen", "antal": ""})
+    if any(d.typ == "bet" and d.avsnitt for d in dok):
+        flikar.append({"kod": "betankande", "namn": "Betänkandet", "antal": ""})
+    debatt = next((d for d in dok if d.typ == "debatt" and d.avsnitt), None)
+    if debatt:
+        flikar.append({"kod": "debatt", "namn": "Debatten", "antal": f"{len(debatt.avsnitt)} inlägg"})
+    mot = [d for d in dok if d.typ == "mot"]
+    if mot:
+        flikar.append({"kod": "motioner", "namn": "Motioner", "antal": str(len(mot))})
+    return flikar
+
+
 @app.get("/beslut/{beslut_id}")
-def detalj(beslut_id: int, request: Request, db: Session = Depends(get_db), anv=Depends(inloggad)):
+def detalj(beslut_id: int, request: Request, flik: str = "beslutet", db: Session = Depends(get_db), anv=Depends(inloggad)):
     beslut = db.scalar(
         select(Beslut)
         .where(Beslut.id == beslut_id)
-        .options(selectinload(Beslut.punkter).selectinload(Beslutspunkt.voteringar), selectinload(Beslut.organ))
+        .options(selectinload(Beslut.punkter).selectinload(Beslutspunkt.voteringar), selectinload(Beslut.organ),
+                 selectinload(Beslut.dokument).selectinload(Dokument.avsnitt))
     )
     if beslut is None:
         raise HTTPException(404, "Beslutet finns inte")
+    flikar = _flikar(beslut)
+    if flik not in {f["kod"] for f in flikar}:
+        flik = "beslutet"
+    typ_for_flik = {"proposition": ("prop", "skr"), "betankande": ("bet",), "debatt": ("debatt",)}
+    aktuellt = next((d for d in beslut.dokument if d.typ in typ_for_flik.get(flik, ())), None)
     mitt_parti = anv.installning("mitt_parti") if anv else ""
     vids = [v.id for p in beslut.punkter for v in p.voteringar]
     tabeller = _partisammanstallning(db, vids)
     return visa(
         request, "beslut.html", anv,
         aktiv="beslut" if beslut.beslutsdatum else "kommande",
+        flikar=flikar, flik=flik, dok=aktuellt,
+        kapitel=_kapitel(aktuellt.avsnitt, max_tecken=0) if aktuellt and flik in ("proposition", "betankande") else [],
+        typnamn=TYPNAMN,
         beslut=beslut,
         amne=amne_for(beslut.ansvarig),
         partitabeller=tabeller,

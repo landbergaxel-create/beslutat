@@ -10,6 +10,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -86,6 +87,11 @@ class Beslut(Base):
         back_populates="beslut",
         cascade="all, delete-orphan",
         order_by="Beslutspunkt.ordning",
+    )
+    dokument: Mapped[list["Dokument"]] = relationship(
+        back_populates="beslut",
+        cascade="all, delete-orphan",
+        order_by="Dokument.ordning",
     )
 
 
@@ -193,3 +199,49 @@ class SparatBeslut(Base):
     anvandare: Mapped[Anvandare] = relationship(back_populates="sparade")
     beslut: Mapped[Beslut] = relationship()
 
+
+
+# --- Dokument och fulltext ---------------------------------------------------
+
+class Dokument(Base):
+    """Ett dokument som hör till ett beslut: proposition, betänkande, motion, debatt …"""
+
+    __tablename__ = "dokument"
+    __table_args__ = (UniqueConstraint("beslut_id", "extern_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    beslut_id: Mapped[int] = mapped_column(ForeignKey("beslut.id", ondelete="CASCADE"), index=True)
+    extern_id: Mapped[str] = mapped_column(String(100))
+    ordning: Mapped[int] = mapped_column(Integer, default=0)
+    typ: Mapped[str] = mapped_column(String(20), index=True)  # prop | skr | bet | mot | rskr | debatt
+    beteckning: Mapped[str | None] = mapped_column(String(50))
+    titel: Mapped[str] = mapped_column(Text)
+    undertitel: Mapped[str | None] = mapped_column(Text)  # t.ex. motionärer
+    datum: Mapped[date | None] = mapped_column(Date)
+    pdf_url: Mapped[str | None] = mapped_column(Text)
+    webb_url: Mapped[str | None] = mapped_column(Text)
+    sammanfattning: Mapped[str | None] = mapped_column(Text)
+    text_hamtad: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    beslut: Mapped[Beslut] = relationship(back_populates="dokument")
+    avsnitt: Mapped[list["Textavsnitt"]] = relationship(
+        back_populates="dokument", cascade="all, delete-orphan", order_by="Textavsnitt.ordning"
+    )
+
+
+class Textavsnitt(Base):
+    """Ett avsnitt (kapitel, rubrik eller anförande) ur ett dokuments text. Sökbart."""
+
+    __tablename__ = "textavsnitt"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dokument_id: Mapped[int] = mapped_column(ForeignKey("dokument.id", ondelete="CASCADE"), index=True)
+    ordning: Mapped[int] = mapped_column(Integer)
+    nr: Mapped[str | None] = mapped_column(String(20))
+    rubrik: Mapped[str] = mapped_column(Text)
+    niva: Mapped[int] = mapped_column(Integer, default=1)
+    sida: Mapped[int | None] = mapped_column(Integer)  # sida i PDF:en
+    parti: Mapped[str | None] = mapped_column(String(20))  # för anföranden
+    text: Mapped[str] = mapped_column(Text, default="")
+
+    dokument: Mapped[Dokument] = relationship(back_populates="avsnitt")

@@ -32,6 +32,12 @@ def mock_riksdagen() -> httpx.Client:
             return httpx.Response(200, json=_las("dokumentstatus_JuU3.json"))
         if path == "/dokumentstatus/HD01UbU30.json":
             return httpx.Response(200, json=_las("dokumentstatus_UbU30.json"))
+        if path == "/dokument/HD03292.html":
+            return httpx.Response(200, text=(FIXTURES / "prop_HD03292.html").read_text(encoding="utf-8"))
+        if path == "/anforandelista/" and request.url.params.get("beteckning") == "UbU30":
+            return httpx.Response(200, json=_las("anforandelista_UbU30.json"))
+        if path.startswith("/anforande/HD09157-") and (FIXTURES / f"anforande_{path.rsplit('/', 1)[1]}").exists():
+            return httpx.Response(200, json=_las(f"anforande_{path.rsplit('/', 1)[1]}"))
         if path == "/voteringlista/" and request.url.params.get("bet") == "UbU30":
             return httpx.Response(200, json=_las("voteringlista_UbU30.json"))
         return httpx.Response(404)

@@ -6,7 +6,7 @@
   <title>{% block titel %}Politiska beslut{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:wght@400;500&display=swap" rel="stylesheet">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/stil.css">
 </head>
@@ -26,10 +26,10 @@
       <a href="/statistik" class="{{ 'aktiv' if aktiv == 'statistik' }}">Statistik</a>
       {% if anv %}<a href="/profil#sparade" class="{{ 'aktiv' if aktiv == 'profil' }}">Sparade</a>{% endif %}
     </nav>
-    <form class="toppsok" method="get" action="/beslut" role="search">
+    <form class="toppsok" method="get" action="/sok" role="search">
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6577" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <label class="sr" for="toppsok">Sök beslut</label>
-      <input id="toppsok" type="search" name="q" placeholder="Sök beslut, ämnen eller beteckning" value="{{ q if q is defined else '' }}">
+      <input id="toppsok" type="search" name="q" placeholder="Sök i beslut, propositioner och debatter" value="{{ q if q is defined else '' }}">
     </form>
     <div class="konto">
       {% if anv %}

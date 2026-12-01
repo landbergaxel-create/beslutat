@@ -16,8 +16,12 @@ from typing import Any, Iterator
 import httpx
 
 from ..text import html_till_text
+from ..dokumenttext import tolka
 from .base import (
+    AvsnittData,
     BeslutData,
+    DokumentData,
+    TextData,
     Kalla,
     OrganInfo,
     PunktData,
@@ -104,6 +108,87 @@ class Riksdagen(Kalla):
                     raise
                 time.sleep(2**forsok)
         raise RuntimeError("oåtkomligt")
+
+    def _get_html(self, path: str) -> str:
+        for forsok in range(4):
+            try:
+                r = self.client.get(path)
+                r.raise_for_status()
+                if self.paus:
+                    time.sleep(self.paus)
+                return r.text
+            except (httpx.TransportError, httpx.HTTPStatusError) as e:
+                if forsok == 3 or (isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500):
+                    raise
+                time.sleep(2**forsok)
+        raise RuntimeError("oåtkomligt")
+
+    # --- Dokument -------------------------------------------------------------
+
+    def _text_ur_html(self, html: str, beteckning: str | None) -> TextData:
+        t = tolka(html, beteckning)
+        return TextData(
+            sammanfattning=t.sammanfattning,
+            avsnitt=[AvsnittData(rubrik=a.rubrik, text=a.text, nr=a.nr, niva=a.niva, sida=a.sida) for a in t.avsnitt],
+        )
+
+    def _debatt(self, rm: str, bet: str, dok_id: str) -> TextData:
+        """Alla anföranden i kammarens debatt om betänkandet."""
+        data = self._get("/anforandelista/", {"rm": rm, "beteckning": bet, "sz": 500})["anforandelista"]
+        anforanden = [a for a in _lista(data.get("anforande")) if a.get("rel_dok_id") == dok_id]
+        anforanden.sort(key=lambda a: (a.get("dok_id") or "", int(a.get("anforande_nummer") or 0)))
+        avsnitt = []
+        for a in anforanden:
+            nr = a.get("anforande_nummer")
+            hel = self._get(f"/anforande/{a['dok_id']}-{nr}.json")["anforande"]
+            stycken = [html_till_text(p) for p in re.findall(r"<p\b[^>]*>(.*?)</p>", hel.get("anforandetext") or "", flags=re.S | re.I)]
+            text = "\n\n".join(p for p in stycken if p) or html_till_text(hel.get("anforandetext"))
+            if not text or (a.get("talare") or "").isupper():  # talmannens korta inpass
+                continue
+            avsnitt.append(AvsnittData(
+                rubrik=a.get("talare") or "", text=text, nr=str(nr),
+                niva=2 if a.get("replik") == "J" else 1, parti=a.get("parti") or None,
+            ))
+        return TextData(sammanfattning=None, avsnitt=avsnitt)
+
+    def _dokument(self, dok_id: str, rm: str, bet: str, status: dict, beslutsdatum) -> list[DokumentData]:
+        dokument: list[DokumentData] = []
+        info = status.get("dokument") or {}
+        bet_html = info.get("html") or ""
+        # Betänkandet självt – HTML:en finns redan i dokumentstatus.
+        dokument.append(DokumentData(
+            extern_id=dok_id, typ="bet", titel=info.get("titel") or bet, beteckning=f"{rm}:{bet}",
+            datum=_datum(info.get("datum")), pdf_url=f"{BAS_URL}/dokument/{dok_id}.pdf",
+            webb_url=f"https://www.riksdagen.se/sv/dokument-och-lagar/dokument/betankande/_{dok_id.lower()}/",
+            hamta_text=(lambda h=bet_html: self._text_ur_html(h, f"{rm}:{bet}")) if bet_html else None,
+        ))
+        for r in _lista((status.get("dokreferens") or {}).get("referens")):
+            if r.get("referenstyp") not in ("behandlar", "rskr") or not r.get("ref_dok_id"):
+                continue
+            rid, rtyp = r["ref_dok_id"], (r.get("ref_dok_typ") or "").lower()
+            rbet = f"{r.get('ref_dok_rm')}:{r.get('ref_dok_bet')}" if r.get("ref_dok_rm") else r.get("ref_dok_bet")
+            if rtyp == "prop":
+                typ = "skr" if (r.get("uppgift") or "").startswith("Skrivelse") else "prop"
+            elif rtyp in ("mot", "rskr"):
+                typ = rtyp
+            else:
+                continue
+            dokument.append(DokumentData(
+                extern_id=rid, typ=typ, beteckning=rbet,
+                titel=r.get("ref_dok_titel") or r.get("uppgift") or rid,
+                undertitel=r.get("ref_dok_subtitel") or None,
+                pdf_url=f"{BAS_URL}/dokument/{rid}.pdf",
+                webb_url=f"{BAS_URL}/dokument/{rid}.html",
+                hamta_text=(lambda rid=rid, rbet=rbet: self._text_ur_html(self._get_html(f"/dokument/{rid}.html"), rbet))
+                if typ in ("prop", "skr") else None,
+            ))
+        if beslutsdatum:
+            dokument.append(DokumentData(
+                extern_id=f"debatt-{dok_id}", typ="debatt", titel="Debatten i kammaren", datum=beslutsdatum,
+                hamta_text=lambda: self._debatt(rm, bet, dok_id),
+            ))
+        ordning = {"prop": 0, "skr": 0, "bet": 1, "debatt": 2, "mot": 3, "rskr": 4}
+        return sorted(dokument, key=lambda d: ordning.get(d.typ, 9))
 
     # --- Publikt gränssnitt -------------------------------------------------
 
@@ -250,6 +335,7 @@ class Riksdagen(Kalla):
             planerat_beslut=planerat,
             url=f"https://www.riksdagen.se/sv/dokument-och-lagar/dokument/betankande/_{dok_id.lower()}/",
             punkter=punkter,
+            dokument=self._dokument(dok_id, rm, bet, status, beslutsdatum),
         )
 
     def _hamta_voteringar(self, rm: str, bet: str) -> dict[str, list[VoteringData]]:

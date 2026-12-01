@@ -12,7 +12,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Iterator
+from typing import Callable, Iterator
 
 
 @dataclass
@@ -48,6 +48,38 @@ class PunktData:
 
 
 @dataclass
+class AvsnittData:
+    rubrik: str
+    text: str
+    nr: str | None = None
+    niva: int = 1
+    sida: int | None = None
+    parti: str | None = None
+
+
+@dataclass
+class TextData:
+    sammanfattning: str | None
+    avsnitt: list[AvsnittData]
+
+
+@dataclass
+class DokumentData:
+    """Ett dokument som hör till beslutet. Texten kan vara stor, så den hämtas
+    via `hamta_text` – och bara om den inte redan finns i databasen."""
+
+    extern_id: str
+    typ: str  # prop | skr | bet | mot | rskr | debatt
+    titel: str
+    beteckning: str | None = None
+    undertitel: str | None = None
+    datum: date | None = None
+    pdf_url: str | None = None
+    webb_url: str | None = None
+    hamta_text: Callable[[], TextData] | None = None
+
+
+@dataclass
 class BeslutData:
     extern_id: str
     typ: str
@@ -60,6 +92,7 @@ class BeslutData:
     planerat_beslut: date | None = None
     url: str | None = None
     punkter: list[PunktData] = field(default_factory=list)
+    dokument: list[DokumentData] = field(default_factory=list)
 
 
 @dataclass

@@ -19,6 +19,9 @@ regioner, ska kunna läggas till som egna moduler.
 - Statistik (`/statistik`): pajdiagram över hur varje parti röstar, staplar för vinnande sida, frånvaro, röster mot partilinjen och "ensam mot alla", värmekartor över vilka partier som röstar lika och hur de röstar per ämne, samt listor över det som sticker ut. Kan filtreras på riksmöte och ämne.
 - Ledamöter (`/ledamoter`, `/ledamot/{id}`): bild, parti, valkrets, närvaro, hur ledamoten röstat per ämne, alla gånger hen röstat mot sitt parti och de senaste rösterna. Sökbart och sorterbart.
 - Partier (`/partier`, `/parti/{kod}`): hur partiet röstar, vilka partier det oftast röstar som, ja per ämne, när det stått ensamt eller varit splittrat, samt dess ledamöter.
+- Dokument och fulltext: varje beslut har flikar för **Propositionen**, **Betänkandet**, **Debatten** och **Motioner**, med regeringens egen sammanfattning, kapitel och PDF:er.
+  - Läsläge (`/dokument/{id}`): hela texten kapitel för kapitel, innehållsförteckning, sidnummer som öppnar rätt sida i PDF:en och sök i dokumentet med markerade träffar.
+  - Sök (`/sok`): fulltextsökning med svensk ordlista i beslut, propositioner, betänkanden och debatter. Träffarna grupperas per beslut.
 - JSON-API: `/api/beslut`, `/api/beslut/{id}` och `/api/kommande`
 
 ## Kom igång
@@ -81,6 +84,8 @@ beslutsdata/
   uppdatering.py     Hämtar nytt och uppdaterar ej fattade beslut
   statistik.py       Beräkningar för statistik- och partisidorna
   ledamoter.py       Beräkningar per ledamot
+  dokumenttext.py    Gör om Riksdagens dokument-HTML till avsnitt (både PDF-omvandlad och strukturerad)
+  sok.py             Fulltextsökning och markering av träffar
   kallor/
     base.py          Gränssnitt + dataklasser som alla källor översätter till
     riksdagen.py     Riksdagens API
@@ -125,6 +130,18 @@ Anvandare ──< SparatBeslut >── Beslut
 
 Om källan bara har totalsiffror för en omröstning, och inte enskilda röster, sätter
 du `ja`, `nej`, `avstar` och `franvarande` direkt på `VoteringData`.
+
+## Fulltext och lagring
+
+Texten hämtas en gång per dokument och sparas i tabellerna `dokument` och
+`textavsnitt`. I PostgreSQL skapas GIN-index för svensk fulltextsökning
+automatiskt. En stor proposition kan innehålla 1–2,5 miljoner tecken, så räkna
+med ungefär 200–400 MB per riksmöte inklusive index. Renders gratisdatabas
+(1 GB) räcker därför bara en kortare tid. Uppgradera databasen om fler riksmöten
+ska ligga kvar.
+
+Beslut som importerades innan dokumenten fanns får sina dokument successivt,
+40 beslut per uppdatering.
 
 ## Inför produktion
 

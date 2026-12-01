@@ -1,10 +1,75 @@
 {% extends "bas.html" %}
 {% from "_makron.html" import rosttagg, partistapel %}
 {% block titel %}{{ beslut.titel }} – Politiska beslut{% endblock %}
+
+{% macro pdfknapp(d, text='PDF') -%}
+  {%- if d.pdf_url -%}
+  <a class="knapp sekundar" href="{{ d.pdf_url }}" rel="noopener" target="_blank">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+    {{ text }}
+  </a>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro dokumentdel(d, rubrik) %}
+  <div class="dokhuvud">
+    <div>
+      <div class="meta">{{ typnamn.get(d.typ, d.typ) }} <span class="mono">{{ d.beteckning or '' }}</span>{% if d.datum %} · {{ d.datum|kort_datum }}{% endif %}</div>
+      <h2>{{ rubrik }}</h2>
+    </div>
+    <div class="knapprad">
+      {% if d.avsnitt %}<a class="knapp" href="/dokument/{{ d.id }}">Läs hela texten</a>{% endif %}
+      {{ pdfknapp(d) }}
+    </div>
+  </div>
+  {% if d.sammanfattning %}
+  <section class="sammanfattningsruta">
+    <div class="etikett">{{ 'Propositionens huvudsakliga innehåll' if d.typ == 'prop' else ('Skrivelsens huvudsakliga innehåll' if d.typ == 'skr' else 'Sammanfattning') }}</div>
+    <div class="kompakt">{{ d.sammanfattning|textblock }}</div>
+    {% if d.typ in ('prop', 'skr') %}<p class="meta" style="margin: 10px 0 0; font-size: 12px">Regeringens egen sammanfattning, ur {{ 'propositionen' if d.typ == 'prop' else 'skrivelsen' }}.</p>{% endif %}
+  </section>
+  {% elif not d.text_hamtad %}
+  <p class="meta">Texten har inte hämtats än. Den hämtas vid nästa uppdatering – under tiden finns PDF:en.</p>
+  {% endif %}
+
+  {% if kapitel %}
+  <div class="innehallshuvud">
+    <h3>Innehåll</h3>
+    <form method="get" action="/dokument/{{ d.id }}" class="toppsok" role="search" style="flex: 0 1 320px">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6577" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <label class="sr" for="dsok">Sök i dokumentet</label>
+      <input id="dsok" type="search" name="q" placeholder="Sök i {{ 'propositionen' if d.typ == 'prop' else ('skrivelsen' if d.typ == 'skr' else 'betänkandet') }}">
+    </form>
+  </div>
+  <div class="kapitellista">
+    {% for k in kapitel %}{% set forsta = k[0] %}{% set kapnr = loop.index0 %}
+    <details>
+      <summary>
+        <span class="nr">{{ forsta.nr or '' }}</span>
+        <span>{{ forsta.rubrik }}</span>
+        <span class="sida">{% if forsta.sida %}s. {{ forsta.sida }}{% endif %}</span>
+      </summary>
+      <div class="kapitelinnehall">
+        {% if k|length > 1 %}
+        <ul>
+          {% for a in k[1:] %}<li class="niva{{ a.niva }}"><a href="/dokument/{{ d.id }}?avsnitt={{ a.ordning }}#a{{ a.ordning }}"><span class="mono dampad">{{ a.nr or '' }}</span> {{ a.rubrik }}</a></li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="meta">{{ (forsta.text|truncate(260)) if forsta.text else '' }}</p>
+        {% endif %}
+        <a href="/dokument/{{ d.id }}?avsnitt={{ forsta.ordning }}#a{{ forsta.ordning }}" style="font-weight: 500; font-size: 14px">Läs kapitlet →</a>
+        {% if forsta.sida and d.pdf_url %}<span class="dampad"> · </span><a href="{{ d.pdf_url }}#page={{ forsta.sida }}" rel="noopener" target="_blank" style="font-size: 14px">Öppna sidan {{ forsta.sida }} i PDF:en</a>{% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endmacro %}
+
 {% block innehall %}
 {% if beslut.beslutsdatum %}<a class="tillbaka" href="/beslut">← Alla beslut</a>{% else %}<a class="tillbaka" href="/kommande">← Kommande beslut</a>{% endif %}
 <article class="panel">
-  <div class="detaljhuvud">
+  <div class="detaljhuvud" style="padding-bottom: 0">
     <div class="metarad">
       {% if amne %}<span class="tagg">{{ amne }}</span>{% endif %}
       <span class="mono">{{ beslut.beteckning }}</span>
@@ -29,53 +94,115 @@
       {% endif %}
       {% if beslut.url %}<div><dt>Källa</dt><dd><a href="{{ beslut.url }}" rel="noopener" target="_blank">riksdagen.se</a></dd></div>{% endif %}
     </dl>
-    {% if beslut.sammanfattning %}
-      {% for stycke in beslut.sammanfattning.split('\n\n') %}<p class="{{ 'ingress' if loop.first }}" style="{{ '' if loop.first else 'color: var(--text-2); max-width: 72ch' }}">{{ stycke }}</p>{% endfor %}
+    {% if flikar|length > 1 %}
+    <nav class="flikrad" aria-label="Delar av beslutet">
+      {% for f in flikar %}
+      <a href="/beslut/{{ beslut.id }}{{ '' if f.kod == 'beslutet' else '?flik=' ~ f.kod }}" class="{{ 'vald' if f.kod == flik }}" {{ 'aria-current="page"' if f.kod == flik }}>{{ f.namn }}{% if f.antal %} <span class="mono dampad">{{ f.antal }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
     {% endif %}
   </div>
 
-  <div class="panelhuvud" style="border-top: 1px solid var(--linje)">
-    <h2>{{ 'Beslutspunkter' if beslut.beslutsdatum else 'Utskottets förslag' }}</h2>
-    {% if vids %}<div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>{% endif %}
-  </div>
-  {% for p in beslut.punkter %}
-  <section class="punkt">
-    <h3><span class="nr">{{ p.nummer }}.</span>{{ p.rubrik or '' }}</h3>
-    <p class="forslag">{{ p.forslag }}</p>
-    <p class="meta" style="margin: 0">
-      {% if p.beslutstyp == 'acklamation' %}Avgjordes utan omröstning (acklamation){% elif p.beslutstyp %}{{ p.beslutstyp|capitalize }}{% endif %}
-      {% if p.utfall %}· Vinnande förslag: {{ p.utfall }}{% endif %}
-      {% if p.reservationer %}{{ '· ' if p.beslutstyp or p.utfall }}{{ 'Reservationer' if beslut.beslutsdatum else 'Reservationer – väntad omröstning' }}: {% for r in p.reservationer.split(', ') %}<span class="partichip{{ ' mitt' if r == mitt_parti }}" title="{{ partinamn.get(r, r) }}">{{ r }}</span>{% endfor %}{% endif %}
-    </p>
-    {% for v in p.voteringar %}
-    <div class="votering">
-      <div class="rostblock" style="border-top: 0; padding-top: 0">
-        <div class="rubrikrad">
-          <span class="dampad">Omröstning{% if v.avser %} i {{ v.avser }}{% endif %}</span>
-          <span class="mono"><span class="ja-text">Ja {{ v.ja }}</span> · <span class="nej-text">{{ v.nej }} Nej</span> · {{ v.avstar }} avstod · <span class="dampad">{{ v.franvarande }} frånv.</span></span>
-        </div>
-        {% if segment.get(v.id) %}{{ partistapel(segment[v.id]) }}{% endif %}
-      </div>
-      {% set tab = partitabeller.get(v.id) %}
-      {% if tab %}
-      <table class="partitabell">
-        <thead><tr><th scope="col">Parti</th><th scope="col">Ja</th><th scope="col">Nej</th><th scope="col">Avstår</th><th scope="col">Frånv.</th><th scope="col">Röstade</th></tr></thead>
-        <tbody>
-        {% for r in tab %}
-          <tr class="{{ 'mitt' if r.parti == mitt_parti }}">
-            <td>{% if r.parti in ['S','SD','M','V','C','KD','MP','L'] %}<a href="/parti/{{ r.parti }}" style="color: inherit">{{ partinamn.get(r.parti, r.parti) }}</a>{% else %}{{ partinamn.get(r.parti, r.parti) }}{% endif %}{% if r.parti == mitt_parti %} <small class="dampad">(ditt parti)</small>{% endif %}</td>
-            <td>{{ r['Ja'] }}</td><td>{{ r['Nej'] }}</td><td>{{ r['Avstår'] }}</td><td>{{ r['Frånvarande'] }}</td>
-            <td><span class="rost rost-{{ r.majoritet|lower }}">{{ 'AVSTOD' if r.majoritet == 'Avstår' else r.majoritet|upper }}</span></td>
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
-      {% endif %}
+  <div class="flikinnehall">
+  <div class="flikhuvud">
+  {% if flik == 'beslutet' %}
+    <div class="detaljhuvud" style="padding: 0 0 8px">
+    {% if beslut.sammanfattning %}
+      {% for stycke in beslut.sammanfattning.split('\n\n') %}<p class="{{ 'ingress' if loop.first }}" style="{{ '' if loop.first else 'color: var(--text-2); max-width: 72ch' }}">{{ stycke }}</p>{% endfor %}
+    {% endif %}
     </div>
+    <div class="panelhuvud" style="border-top: 1px solid var(--linje); margin: 0 -24px; padding: 14px 24px">
+      <h2>{{ 'Beslutspunkter' if beslut.beslutsdatum else 'Utskottets förslag' }}</h2>
+      {% if vids %}<div class="forklaring"><span><span class="ruta ja"></span>Ja</span><span><span class="ruta nej"></span>Nej</span></div>{% endif %}
+    </div>
+    {% for p in beslut.punkter %}
+    <section class="punkt" style="margin: 0 -24px">
+      <h3><span class="nr">{{ p.nummer }}.</span>{{ p.rubrik or '' }}</h3>
+      <p class="forslag">{{ p.forslag }}</p>
+      <p class="meta" style="margin: 0">
+        {% if p.beslutstyp == 'acklamation' %}Avgjordes utan omröstning (acklamation){% elif p.beslutstyp %}{{ p.beslutstyp|capitalize }}{% endif %}
+        {% if p.utfall %}· Vinnande förslag: {{ p.utfall }}{% endif %}
+        {% if p.reservationer %}{{ '· ' if p.beslutstyp or p.utfall }}{{ 'Reservationer' if beslut.beslutsdatum else 'Reservationer – väntad omröstning' }}: {% for r in p.reservationer.split(', ') %}<span class="partichip{{ ' mitt' if r == mitt_parti }}" title="{{ partinamn.get(r, r) }}">{{ r }}</span>{% endfor %}{% endif %}
+      </p>
+      {% for v in p.voteringar %}
+      <div class="votering">
+        <div class="rostblock" style="border-top: 0; padding-top: 0">
+          <div class="rubrikrad">
+            <span class="dampad">Omröstning{% if v.avser %} i {{ v.avser }}{% endif %}</span>
+            <span class="mono"><span class="ja-text">Ja {{ v.ja }}</span> · <span class="nej-text">{{ v.nej }} Nej</span> · {{ v.avstar }} avstod · <span class="dampad">{{ v.franvarande }} frånv.</span></span>
+          </div>
+          {% if segment.get(v.id) %}{{ partistapel(segment[v.id]) }}{% endif %}
+        </div>
+        {% set tab = partitabeller.get(v.id) %}
+        {% if tab %}
+        <table class="partitabell">
+          <thead><tr><th scope="col">Parti</th><th scope="col">Ja</th><th scope="col">Nej</th><th scope="col">Avstår</th><th scope="col">Frånv.</th><th scope="col">Röstade</th></tr></thead>
+          <tbody>
+          {% for r in tab %}
+            <tr class="{{ 'mitt' if r.parti == mitt_parti }}">
+              <td>{% if r.parti in ['S','SD','M','V','C','KD','MP','L'] %}<a href="/parti/{{ r.parti }}" style="color: inherit">{{ partinamn.get(r.parti, r.parti) }}</a>{% else %}{{ partinamn.get(r.parti, r.parti) }}{% endif %}{% if r.parti == mitt_parti %} <small class="dampad">(ditt parti)</small>{% endif %}</td>
+              <td>{{ r['Ja'] }}</td><td>{{ r['Nej'] }}</td><td>{{ r['Avstår'] }}</td><td>{{ r['Frånvarande'] }}</td>
+              <td><span class="rost rost-{{ r.majoritet|lower }}">{{ 'AVSTOD' if r.majoritet == 'Avstår' else r.majoritet|upper }}</span></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% else %}
+    <p class="tom">Inga beslutspunkter ännu.</p>
     {% endfor %}
-  </section>
-  {% else %}
-  <p class="tom">Inga beslutspunkter ännu.</p>
-  {% endfor %}
+
+  {% elif flik == 'proposition' and dok %}
+    {{ dokumentdel(dok, 'Vad regeringen föreslog' if dok.typ == 'prop' else 'Vad regeringen redovisade') }}
+  {% elif flik == 'betankande' and dok %}
+    {{ dokumentdel(dok, 'Utskottets betänkande') }}
+  {% elif flik == 'debatt' and dok %}
+    <div class="dokhuvud">
+      <div><div class="meta">Debatt i kammaren{% if dok.datum %} · {{ dok.datum|kort_datum }}{% endif %}</div><h2>Vad sa partierna?</h2></div>
+      <div class="knapprad"><a class="knapp" href="/dokument/{{ dok.id }}">Läs hela debatten</a></div>
+    </div>
+    <ol class="anforanden">
+      {% for a in dok.avsnitt %}
+      <li class="{{ 'replik' if a.niva == 2 }}">
+        <div class="talare">{% if a.parti and a.parti != '-' %}<span class="partichip">{{ a.parti }}</span>{% endif %} <strong>{{ a.rubrik }}</strong>{% if a.niva == 2 %} <span class="dampad">· replik</span>{% endif %}</div>
+        <p>{{ a.text.split('\n\n')[0]|truncate(320) }}</p>
+        <a href="/dokument/{{ dok.id }}?avsnitt={{ a.ordning }}#a{{ a.ordning }}" style="font-size: 13px">Läs hela inlägget →</a>
+      </li>
+      {% endfor %}
+    </ol>
+  {% elif flik == 'motioner' %}
+    <div class="dokhuvud"><div><div class="meta">Förslag från ledamöterna</div><h2>Motioner</h2></div></div>
+    <ul class="doklista stor">
+      {% for d in beslut.dokument if d.typ == 'mot' %}
+      <li><a href="{{ d.pdf_url }}" rel="noopener" target="_blank"><span class="pdfikon">PDF</span>
+        <span><span class="meta">Motion <span class="mono">{{ d.beteckning }}</span></span><strong>{{ (d.undertitel or '')|replace('av ', '', 1) }}</strong><span class="meta">{{ d.titel }}</span></span></a></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  </div>
+
+  {% if beslut.dokument %}
+  <aside class="dokumentspalt" aria-labelledby="alladok">
+    <h2 id="alladok" class="etikett">Alla dokument</h2>
+    <ul class="doklista">
+      {% for d in beslut.dokument %}
+      <li>
+        <a href="{{ ('/dokument/' ~ d.id) if d.avsnitt else (d.pdf_url or '#') }}" {% if not d.avsnitt %}rel="noopener" target="_blank"{% endif %}>
+          <span class="pdfikon{{ ' huvud' if d.typ in ('prop','skr','bet') }}">{{ 'TXT' if d.typ == 'debatt' else 'PDF' }}</span>
+          <span>
+            <span class="meta">{{ typnamn.get(d.typ, d.typ) }} <span class="mono">{{ d.beteckning or '' }}</span></span>
+            <strong>{{ (d.undertitel|replace('av ', '', 1)) if d.typ == 'mot' and d.undertitel else d.titel }}</strong>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="meta" style="font-size: 12px">Texten i propositioner, betänkanden och debatter är sökbar på sajten. PDF:erna är originalen från riksdagen.se.</p>
+  </aside>
+  {% endif %}
+  </div>
 </article>
 {% endblock %}

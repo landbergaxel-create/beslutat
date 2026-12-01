@@ -314,3 +314,120 @@ legend { font-weight: 500; font-size: 14px; margin-bottom: 6px; }
 .ledamotskort > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ledamotskort .namn { font-weight: 600; font-size: 14px; }
 .ledamotskort .mono { font-size: 11px; }
+
+/* --- Flikar och dokument på beslutssidan --- */
+.flikrad { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 -1px; }
+.flikrad a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 500; color: var(--text-2); border-bottom: 3px solid transparent; }
+.flikrad a:hover { color: var(--bla-mork); text-decoration: none; background: var(--yta-2); }
+.flikrad a.vald { color: var(--bla-mork); font-weight: 600; border-bottom-color: var(--bla); }
+.flikinnehall { display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; border-top: 1px solid var(--linje); align-items: flex-start; }
+.flikhuvud { flex: 999 1 620px; min-width: 0; }
+.dokumentspalt { flex: 1 1 260px; min-width: 0; }
+.dokumentspalt .etikett { margin: 0 0 10px; }
+.dokhuvud { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.dokhuvud h2 { font-size: 22px; margin-top: 4px; }
+.knapprad { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sammanfattningsruta { background: var(--yta-2); border: 1px solid var(--linje-svag); border-radius: 8px; padding: 18px 20px; margin-bottom: 24px; }
+.sammanfattningsruta .etikett { margin-bottom: 8px; }
+.innehallshuvud { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 10px; }
+.innehallshuvud h3 { font-size: 17px; }
+.kapitellista { border: 1px solid var(--linje-svag); border-radius: 8px; }
+.kapitellista details + details { border-top: 1px solid var(--linje-svag); }
+.kapitellista summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 12px 16px; cursor: pointer; list-style: none; font-weight: 500; }
+.kapitellista summary::-webkit-details-marker { display: none; }
+.kapitellista summary:hover { background: var(--yta-2); }
+.kapitellista .nr { font-family: var(--mono); font-size: 13px; color: var(--dampad); }
+.kapitellista .sida { font-family: var(--mono); font-size: 11px; color: #8A93A3; }
+.kapitelinnehall { padding: 0 16px 16px 68px; }
+.kapitelinnehall ul { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.kapitelinnehall li.niva3 { padding-left: 18px; }
+.doklista { list-style: none; padding: 0; margin: 0 0 10px; border: 1px solid var(--linje-svag); border-radius: 8px; }
+.doklista li + li { border-top: 1px solid var(--linje-svag); }
+.doklista a { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; color: var(--text); font-size: 14px; line-height: 1.35; }
+.doklista a:hover { background: var(--yta-2); text-decoration: none; color: var(--text); }
+.doklista a > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.doklista .meta { font-size: 12px; }
+.doklista strong { font-weight: 500; }
+.doklista.stor a { padding: 14px 16px; }
+.pdfikon { width: 34px; height: 40px; border-radius: 4px; background: var(--bla-ljus); color: var(--bla-mork); font-family: var(--mono); font-size: 10px; font-weight: 500; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; }
+.pdfikon.huvud { background: var(--bla); color: #fff; }
+.anforanden { list-style: none; padding: 0; margin: 0; }
+.anforanden li { padding: 14px 0; border-top: 1px solid var(--linje-svag); }
+.anforanden li.replik { padding-left: 28px; }
+.anforanden p { margin: 6px 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+
+/* --- Läsläge --- */
+.smulor { font-size: 13px; color: var(--dampad); margin-bottom: 12px; }
+.lashuvud { padding: 20px 24px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.lashuvud h1 { font-size: clamp(22px, 3vw, 28px); margin-top: 8px; }
+.dokumentsok { margin: 12px 0 20px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 8px; z-index: 5; }
+.dokumentsok .toppsok { flex: 1 1 300px; }
+.traffinfo { font-size: 14px; }
+.lasyta { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.toc { flex: 1 1 280px; max-width: 100%; padding: 16px 0; position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; }
+.toc a { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 5px 16px; font-size: 13px; line-height: 1.35; color: var(--text); border-left: 3px solid transparent; }
+.toc a:hover { background: var(--yta-2); text-decoration: none; }
+.toc a.niva1 { font-weight: 500; margin-top: 4px; }
+.toc a.niva2 { padding-left: 32px; }
+.toc a.niva3 { padding-left: 48px; color: var(--text-2); }
+.toc a.ikapitel { background: #F7F9FE; }
+.toc a.aktiv { border-left-color: var(--bla); color: var(--bla-mork); font-weight: 600; background: var(--bla-ljus); }
+.toc .nr { font-family: var(--mono); font-size: 12px; color: var(--dampad); }
+.toc .sida { font-family: var(--mono); font-size: 11px; color: #8A93A3; }
+.traffantal { font-family: var(--mono); font-size: 11px; background: #FFE7A3; color: #5C4300; padding: 0 5px; border-radius: 3px; }
+.lastext { flex: 999 1 640px; min-width: 0; padding: 32px clamp(20px, 5vw, 56px); }
+.avsnitt { position: relative; scroll-margin-top: 90px; }
+.avsnitt + .avsnitt { margin-top: 28px; }
+.avsnitt h2 { font-size: 22px; line-height: 1.3; margin-bottom: 14px; }
+.avsnitt h3 { font-size: 18px; line-height: 1.35; margin-bottom: 12px; }
+.avsnitt .nr { font-family: var(--mono); color: var(--dampad); font-size: .85em; margin-right: 8px; }
+.avsnitt h2.talare { font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.avsnitt.niva2 h2.talare { padding-left: 24px; }
+.sidmarke { position: absolute; left: -46px; top: 6px; font-family: var(--mono); font-size: 11px; color: #8A93A3; }
+.brodtext { font-family: "IBM Plex Serif", Georgia, serif; font-size: 17px; line-height: 1.75; color: var(--text); max-width: 70ch; }
+.brodtext p { margin: 0 0 16px; }
+.brodtext p.listpunkt { padding-left: 22px; position: relative; }
+.brodtext p.listpunkt::before { content: "•"; position: absolute; left: 6px; color: var(--dampad); }
+.underrubrik { font-family: "IBM Plex Sans", sans-serif; font-size: 15px; font-weight: 600; margin: 22px 0 8px; color: var(--bla-mork); }
+.kompakt p { margin: 0 0 8px; line-height: 1.6; color: var(--text-2); }
+.kompakt p.listpunkt { padding-left: 18px; position: relative; }
+.kompakt p.listpunkt::before { content: "•"; position: absolute; left: 4px; }
+mark { background: #FFE7A3; color: inherit; border-radius: 2px; padding: 0 1px; }
+mark.aktuell { background: #F7B955; box-shadow: 0 0 0 2px var(--orange); }
+.kapitelnav { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--linje-svag); margin-top: 32px; padding-top: 16px; font-size: 14px; font-weight: 500; }
+.traffnav { margin-top: 12px; border-top: 0; padding-top: 0; }
+
+/* --- Sök --- */
+.sokyta { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.sokfilter { flex: 1 1 230px; max-width: 100%; display: flex; flex-direction: column; gap: 18px; }
+.sokfilter fieldset label { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; cursor: pointer; }
+.sokfilter input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--bla); }
+.sokfilter label.etikett { display: flex; flex-direction: column; gap: 6px; }
+.sokfilter select { font-size: 14px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.soktips { padding: 12px 14px; font-size: 13px; color: var(--dampad); line-height: 1.6; }
+.soktips strong { color: var(--text); }
+.sokresultat { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.toppsok.stor { flex: none; min-height: 52px; background: var(--yta); }
+.resultathuvud { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.resultathuvud h1 { font-size: 19px; }
+.traffgrupp .gruppHuvud { padding: 16px 20px; border-bottom: 1px solid var(--linje-svag); }
+.traffgrupp h2 { font-size: 18px; margin-top: 4px; }
+.traffgrupp h2 a { color: var(--text); }
+.traffrad { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 16px; padding: 14px 20px; border-top: 1px solid #F0F2F6; color: var(--text); }
+.traffgrupp .gruppHuvud + .traffrad { border-top: 0; }
+.traffrad:hover { background: var(--yta-2); text-decoration: none; color: var(--text); }
+.traffrad .var { display: flex; flex-direction: column; gap: 3px; }
+.traffrad .typ { font-size: 12px; font-weight: 600; color: var(--gra-mork); }
+.traffrad .typ-prop, .traffrad .typ-skr { color: var(--bla-mork); }
+.traffrad .typ-debatt { color: var(--orange-mork); }
+.traffrad .avsnittsrubrik { display: block; font-size: 13px; color: var(--dampad); margin-bottom: 3px; }
+.traffrad .utdrag { display: block; line-height: 1.55; font-size: 15px; }
+@media (max-width: 720px) {
+  .flikinnehall { padding: 16px; }
+  .lastext { padding: 20px 16px; }
+  .sidmarke { position: static; display: inline-block; margin-bottom: 6px; }
+  .toc { position: static; max-height: 320px; }
+  .traffrad { grid-template-columns: 1fr; gap: 4px; }
+  .kapitelinnehall { padding-left: 16px; }
+  .dokumentsok { position: static; }
+}

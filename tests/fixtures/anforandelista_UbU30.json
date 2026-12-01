@@ -1,0 +1,6 @@
+{"anforandelista": {"@antal": "3", "anforande": [
+ {"dok_id": "HD09157", "anforande_nummer": "85", "talare": "Anders Ygeman (S)", "parti": "S", "rel_dok_id": "HD01UbU30", "replik": "N"},
+ {"dok_id": "HD09157", "anforande_nummer": "80", "talare": "Joar Forssell (L)", "parti": "L", "rel_dok_id": "HD01UbU30", "replik": "N"},
+ {"dok_id": "HD09157", "anforande_nummer": "88", "talare": "TALMANNEN", "parti": "", "rel_dok_id": "HD01UbU30", "replik": "N"},
+ {"dok_id": "HD09157", "anforande_nummer": "12", "talare": "Någon annan (M)", "parti": "M", "rel_dok_id": "HD01JuU41", "replik": "N"}
+]}}

@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 # Tom databas: hämta ett års beslut. Annars räcker de senaste 30 dagarna.
 FORSTA_GANGEN_DAGAR = 365
 VANLIGT_DAGAR = 30
+BAKATFYLLNAD_PER_KORNING = 40
 
 
 def uppdatera(dagar: int | None = None) -> dict:
@@ -46,13 +47,25 @@ def uppdatera(dagar: int | None = None) -> dict:
         ).all()
         omhamtade = kor_import(s, riksdagen, beteckningar=list(ej_beslutade)) if ej_beslutade else 0
 
-        # 3. Bilder, födelseår och status för ledamöterna.
+        # 3. Beslut som importerades innan dokumenten fanns: hämta dokument och
+        #    text successivt (ett begränsat antal per körning för att sprida lasten).
+        utan_dokument = s.scalars(
+            select(Beslut.beteckning)
+            .where(Beslut.kalla == "riksdagen", Beslut.beteckning.is_not(None), ~Beslut.dokument.any())
+            .order_by(Beslut.beslutsdatum.desc().nulls_last())
+            .limit(BAKATFYLLNAD_PER_KORNING)
+        ).all()
+        if utan_dokument:
+            kor_import(s, riksdagen, beteckningar=list(utan_dokument))
+
+        # 4. Bilder, födelseår och status för ledamöterna.
         try:
             personer = berika_personer(s, "riksdagen", riksdagen.hamta_personer())
         except Exception:  # noqa: BLE001 – personuppgifterna är inte kritiska
             log.exception("Kunde inte hämta ledamotsuppgifter")
             personer = 0
-    return {"fran": fran, "beslut": nya, "omhamtade": omhamtade, "personer": personer}
+    return {"fran": fran, "beslut": nya, "omhamtade": omhamtade, "personer": personer,
+            "bakatfyllda": len(utan_dokument)}
 
 
 def starta_bakgrundsjobb(intervall_timmar: float = 6) -> threading.Thread:

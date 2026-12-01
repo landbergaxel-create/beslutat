@@ -1,0 +1,117 @@
+{% extends "bas.html" %}
+{% block titel %}{{ typnamn.get(d.typ, d.typ) }} {{ d.beteckning or '' }} – {{ d.beslut.titel }}{% endblock %}
+{% block innehall %}
+{% set typ = typnamn.get(d.typ, d.typ) %}
+{% set qdel = ('&q=' ~ (q|urlencode)) if q else '' %}
+<nav class="smulor" aria-label="Du är här">
+  <a href="/beslut">Beslut</a> › <a href="/beslut/{{ d.beslut.id }}{{ {'prop':'?flik=proposition','skr':'?flik=proposition','bet':'?flik=betankande','debatt':'?flik=debatt'}.get(d.typ, '') }}">{{ d.beslut.titel }}</a> › {{ typ }}
+</nav>
+
+<div class="panel lashuvud">
+  <div>
+    <div class="metarad">
+      <span class="tagg">{{ typ }}</span>
+      {% if d.beteckning %}<span class="mono">{{ d.beteckning }}</span>{% endif %}
+      {% if d.datum %}<span>· {{ d.datum|kort_datum }}</span>{% endif %}
+    </div>
+    <h1>{{ ('Debatten om ' ~ d.beslut.titel) if d.typ == 'debatt' else d.titel }}</h1>
+  </div>
+  <div class="knapprad">
+    {% if d.pdf_url %}<a class="knapp" href="{{ d.pdf_url }}" rel="noopener" target="_blank">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      Ladda ner PDF</a>{% endif %}
+    <a class="knapp sekundar" href="/beslut/{{ d.beslut.id }}">Till beslutet</a>
+  </div>
+</div>
+
+<form class="panel dokumentsok" method="get" action="/dokument/{{ d.id }}" role="search">
+  <div class="toppsok">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6577" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <label class="sr" for="dq">Sök i dokumentet</label>
+    <input id="dq" type="search" name="q" value="{{ q }}" placeholder="Sök i {{ typ|lower }}en">
+  </div>
+  {% if q %}
+    <span class="traffinfo" aria-live="polite"><strong>{{ totalt }} {{ 'träff' if totalt == 1 else 'träffar' }}</strong>{% if totalt %} <span class="dampad" id="traffpos">· {{ kap_traffar[kap] }} i det här kapitlet</span>{% endif %}</span>
+    {% if kap_traffar[kap] %}
+    <span class="knapprad">
+      <button type="button" class="knapp sekundar liten" id="forraTraff" aria-label="Föregående träff">↑</button>
+      <button type="button" class="knapp sekundar liten" id="nastaTraff" aria-label="Nästa träff">↓</button>
+    </span>
+    {% endif %}
+    <a href="/dokument/{{ d.id }}?kap={{ kap }}" style="font-size: 13px">Rensa</a>
+  {% else %}
+    <button class="knapp liten">Sök</button>
+  {% endif %}
+</form>
+
+<div class="lasyta">
+  <nav class="panel toc" aria-label="Innehåll">
+    <div class="etikett" style="padding: 0 16px 8px">{{ 'Inlägg' if d.typ == 'debatt' else 'Innehåll' }}</div>
+    {% for a in d.avsnitt if a.niva <= 3 %}
+      {% set k = kap_for[a.id] %}
+      <a href="/dokument/{{ d.id }}?kap={{ k }}{{ qdel }}#a{{ a.ordning }}"
+         class="niva{{ a.niva }}{{ ' aktiv' if k == kap and a.niva == 1 }}{{ ' ikapitel' if k == kap }}">
+        <span>{% if d.typ == 'debatt' %}{{ a.rubrik }}{% else %}<span class="nr">{{ a.nr or '' }}</span> {{ a.rubrik }}{% endif %}</span>
+        {% if q and traffar.get(a.id) %}<span class="traffantal">{{ traffar[a.id] }}</span>{% endif %}
+        {% if a.sida %}<span class="sida">{{ a.sida }}</span>{% endif %}
+      </a>
+    {% endfor %}
+  </nav>
+
+  <article class="panel lastext" id="lastext">
+    {% if kap == 0 and d.sammanfattning and not q %}
+    <section class="sammanfattningsruta">
+      <div class="etikett">{{ 'Propositionens huvudsakliga innehåll' if d.typ == 'prop' else ('Skrivelsens huvudsakliga innehåll' if d.typ == 'skr' else 'Sammanfattning') }}</div>
+      <div class="kompakt">{{ d.sammanfattning|textblock }}</div>
+    </section>
+    {% endif %}
+
+    {% for a in aktuellt %}
+    <section id="a{{ a.ordning }}" class="avsnitt niva{{ a.niva }}">
+      {% if d.typ == 'debatt' %}
+        <h2 class="talare">{% if a.parti and a.parti != '-' %}<a class="partichip" href="/parti/{{ a.parti }}">{{ a.parti }}</a> {% endif %}{{ a.rubrik }}{% if a.niva == 2 %} <span class="dampad" style="font-weight: 400; font-size: 14px">· replik</span>{% endif %}</h2>
+      {% else %}
+        {% set h = 'h2' if a.niva == 1 else 'h3' %}
+        <{{ h }}>{% if a.nr %}<span class="nr">{{ a.nr }}</span>{% endif %}{{ a.rubrik|markera(q) }}</{{ h }}>
+      {% endif %}
+      {% if a.sida and d.pdf_url %}<a class="sidmarke" href="{{ d.pdf_url }}#page={{ a.sida }}" rel="noopener" target="_blank" title="Öppna sidan i PDF:en">s. {{ a.sida }}</a>{% endif %}
+      <div class="brodtext">{{ a.text|textblock(q) }}</div>
+    </section>
+    {% endfor %}
+
+    {% if kapitel|length > 1 %}
+    <nav class="kapitelnav" aria-label="Kapitel">
+      {% if kap > 0 %}<a href="/dokument/{{ d.id }}?kap={{ kap - 1 }}{{ qdel }}">← {{ kapitel[kap - 1][0].nr or '' }} {{ kapitel[kap - 1][0].rubrik|truncate(50) }}</a>{% else %}<span></span>{% endif %}
+      {% if kap < kapitel|length - 1 %}<a href="/dokument/{{ d.id }}?kap={{ kap + 1 }}{{ qdel }}">{{ kapitel[kap + 1][0].nr or '' }} {{ kapitel[kap + 1][0].rubrik|truncate(50) }} →</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% if q and (forra is not none or nasta is not none) %}
+    <nav class="kapitelnav traffnav" aria-label="Träffar i andra kapitel">
+      {% if forra is not none %}<a href="/dokument/{{ d.id }}?kap={{ forra }}{{ qdel }}">← Föregående kapitel med träffar</a>{% else %}<span></span>{% endif %}
+      {% if nasta is not none %}<a href="/dokument/{{ d.id }}?kap={{ nasta }}{{ qdel }}">Nästa kapitel med träffar →</a>{% endif %}
+    </nav>
+    {% endif %}
+  </article>
+</div>
+
+{% if q %}
+<script>
+(function () {
+  var marks = Array.prototype.slice.call(document.querySelectorAll('#lastext mark'));
+  if (!marks.length) return;
+  var i = -1, pos = document.getElementById('traffpos');
+  function ga(n) {
+    if (i >= 0) marks[i].classList.remove('aktuell');
+    i = (n + marks.length) % marks.length;
+    marks[i].classList.add('aktuell');
+    marks[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (pos) pos.textContent = '· träff ' + (i + 1) + ' av ' + marks.length + ' i det här kapitlet';
+  }
+  var f = document.getElementById('forraTraff'), n = document.getElementById('nastaTraff');
+  if (f) f.addEventListener('click', function () { ga(i - 1); });
+  if (n) n.addEventListener('click', function () { ga(i + 1); });
+  if (!location.hash) ga(0);
+})();
+</script>
+{% endif %}
+{% endblock %}

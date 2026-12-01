@@ -42,3 +42,13 @@ def init_db(eng=None) -> None:
                 conn.execute(text(f"ALTER TABLE {tabell} ADD COLUMN {kolumn} {typ}"))
                 if kolumn == "planerat_beslut":
                     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_beslut_planerat_beslut ON beslut (planerat_beslut)"))
+        if eng.dialect.name == "postgresql":
+            # Fulltextsökning med svensk ordlista (se web/sok.py).
+            conn.execute(text(
+                "CREATE INDEX IF NOT EXISTS ix_textavsnitt_fts ON textavsnitt USING GIN "
+                "(to_tsvector('swedish', coalesce(rubrik, '') || ' ' || coalesce(text, '')))"
+            ))
+            conn.execute(text(
+                "CREATE INDEX IF NOT EXISTS ix_beslut_fts ON beslut USING GIN "
+                "(to_tsvector('swedish', coalesce(titel, '') || ' ' || coalesce(sammanfattning, '')))"
+            ))
