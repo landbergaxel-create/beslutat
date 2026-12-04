@@ -38,6 +38,7 @@ regioner, ska kunna läggas till som egna moduler.
   - **berörda grupper**
 
   Varje uppgift länkar till avsnittet i propositionen den kommer från och märks som AI-utdragen.
+- Budget (`/budget`): ekonomi och nyckeltal för alla kommuner och regioner från **Kolada**, och statsbudgeten per utgiftsområde. Se avsnittet Budget nedan.
 - JSON-API: `/api/beslut`, `/api/beslut/{id}` och `/api/kommande`
 
 ## Kom igång
@@ -161,6 +162,37 @@ ska ligga kvar.
 
 Beslut som importerades innan dokumenten fanns får sina dokument successivt,
 40 beslut per uppdatering.
+
+## Budget
+
+Sidan `/budget` visar ekonomi och nyckeltal för stat, regioner och kommuner.
+
+- **Kommuner** och **Regioner** (`/budget#kommuner`, `/budget#regioner`): en tabell med alla kommuner eller regioner och en rad för Riket. Man kan välja år och se förändringen mot året innan, sortera, filtrera på namn och lägga till vilka som helst av Koladas mer än 5 000 nyckeltal. Upp till 5 rader kan jämföras sida vid sida.
+- **Profil** för varje kommun och region (`/budget#enhet-0180` för Stockholm), med senaste värde, förändring, Riket och en trendlinje.
+- **Staten** (`/budget#staten`): statsbudgeten per utgiftsområde, läst från `beslutsdata/budget/statsbudget.csv`.
+
+Siffrorna för kommuner och regioner hämtas från [Koladas öppna API](https://api.kolada.se/v3) (ingen nyckel krävs) och cachas i en egen SQLite-fil (`KOLADA_CACHE`, standard i systemets temp-mapp): nyckeltalskatalogen i 7 dagar och siffrorna i ett dygn. Cachen ligger inte i sajtens databas. Den byggs upp igen om den försvinner, till exempel vid omstart på Render.
+
+Statsbudgeten fylls i manuellt, en rad per utgiftsområde, år och typ (semikolon eller komma som avgränsare):
+
+```
+ar;utgiftsomrade_nr;utgiftsomrade;typ;belopp_mkr;kalla
+2026;1;<namn på utgiftsområdet>;budget;<miljoner kr>;Budgetpropositionen 2026
+```
+
+`typ` är `budget` eller `utfall`. `belopp_mkr` får skrivas med svenskt format, till exempel `12 345,6`.
+
+Vilka nyckeltal som visas som standard styrs i `beslutsdata/budget/kpis.py` (`default: True`).
+
+```
+beslutsdata/budget/
+  api.py             /api/budget/units, /curated, /kpis, /data, /unit/{id}, /statsbudget
+  kolada.py          Klient mot Kolada med cache
+  kpis.py            Utvalda nyckeltal för kommuner (K) och regioner (L)
+  statsbudget.py     Läser statsbudget.csv
+beslutsdata/web/templates/budget.html
+beslutsdata/web/static/budget.js, budget.css
+```
 
 ## Gratis förädling
 

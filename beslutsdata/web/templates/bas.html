@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:wght@400;500&display=swap" rel="stylesheet">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/stil.css">
+  {% block huvud %}{% endblock %}
 </head>
 <body>
 <header class="topp">
@@ -18,15 +19,16 @@
       Politiska beslut
     </a>
     {% set menysidor = [('/', 'start', 'Start'), ('/beslut', 'beslut', 'Beslut'), ('/kommande', 'kommande', 'Kommande'),
-                    ('/lagar', 'lagar', 'Lagar'), ('/regeringen', 'regeringen', 'Regeringen'), ('/partier', 'partier', 'Partier'),
-                    ('/ledamoter', 'ledamoter', 'Ledamöter'), ('/statistik', 'statistik', 'Statistik')] %}
+                    ('/lagar', 'lagar', 'Lagar'), ('/regeringen', 'regeringen', 'Regeringen'), ('/budget', 'budget', 'Budget'),
+                    ('/partier', 'partier', 'Partier'), ('/ledamoter', 'ledamoter', 'Ledamöter'), ('/statistik', 'statistik', 'Statistik')] %}
     {% if anv %}{% set menysidor = menysidor + [('/profil#sparade', 'profil', 'Sparade')] %}{% endif %}
+    {% set toppval = ('beslut', 'kommande', 'lagar', 'regeringen', 'budget') %}
     <nav class="huvudnav" aria-label="Huvudmeny">
-      {% for href, kod, namn in menysidor if kod in ('beslut', 'kommande', 'lagar', 'regeringen') %}
+      {% for href, kod, namn in menysidor if kod in toppval %}
       <a href="{{ href }}" class="{{ 'aktiv' if aktiv == kod }}">{{ namn }}</a>
       {% endfor %}
       <details class="rullmeny">
-        <summary class="{{ 'aktiv' if aktiv not in ('beslut', 'kommande', 'lagar', 'regeringen') and aktiv }}">Meny
+        <summary class="{{ 'aktiv' if aktiv not in toppval and aktiv }}">Meny
           <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
         </summary>
         <div class="rullmeny-lista">

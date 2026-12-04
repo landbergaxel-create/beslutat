@@ -1,0 +1,15 @@
+{% extends "bas.html" %}
+{% block titel %}Budget – Politiska beslut{% endblock %}
+{% block huvud %}<link rel="stylesheet" href="/static/budget.css">{% endblock %}
+{% block innehall %}
+<div class="budget">
+  <div class="search budget-sok" role="search">
+    <label class="sr" for="bq">Sök kommun eller region</label>
+    <input id="bq" type="search" placeholder="Sök kommun eller region" autocomplete="off">
+    <div id="bqres" class="qres" hidden></div>
+  </div>
+  <div id="budget-innehall"><p class="muted">Laddar…</p></div>
+  <p class="budget-kalla">Kommun- och regiondata: <a href="https://www.kolada.se">Kolada</a> (Rådet för främjande av kommunala analyser), hämtad via Koladas öppna API. Statsbudgeten läggs in manuellt.</p>
+</div>
+<script src="/static/budget.js" defer></script>
+{% endblock %}

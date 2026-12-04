@@ -1,0 +1,119 @@
+/* Budget-sidan (/budget). Bygger på färgerna i stil.css. Allt är avgränsat
+   under .budget så att reglerna inte påverkar resten av sajten. */
+.budget{position:relative;--red:var(--bla)} /* --red: prick i trendlinjen (budget.js) */
+.budget .muted{color:var(--dampad)}
+.budget .scroll{overflow-x:auto}
+.budget code{font-family:var(--mono);font-size:13px;background:var(--gra-ljus);padding:1px 5px;border-radius:4px}
+
+/* Sök kommun eller region (uppe till höger) */
+.budget-sok{position:absolute;right:0;top:4px;width:min(340px,40%);z-index:4}
+.budget .budget-sok input{width:100%;min-height:40px;background-color:var(--yta);padding-left:36px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235B6577' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:12px 50%}
+.budget .qres{position:absolute;left:0;right:0;top:calc(100% + 4px);background:var(--yta);border:1px solid var(--linje);border-radius:8px;box-shadow:0 8px 24px rgba(24,32,46,.12);overflow:hidden;z-index:9}
+.budget .qres button{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;border-top:1px solid var(--linje-svag);background:none;color:var(--text);text-align:left;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:44px}
+.budget .qres button:first-child{border-top:0}
+.budget .qres button:hover,.budget .qres button:focus{background:var(--yta-2)}
+
+/* Formulär och knappar */
+.budget input,.budget select{min-height:40px;padding:7px 10px;border:1px solid var(--linje);background-color:var(--yta);color:var(--text);border-radius:6px;font:inherit;font-size:14px}
+.budget input:focus,.budget select:focus{border-color:var(--bla);box-shadow:0 0 0 3px var(--bla-ljus);outline:0}
+.budget .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--linje);background:var(--yta);color:var(--text);border-radius:6px;cursor:pointer;font:inherit;font-weight:600;font-size:14px}
+.budget .btn:hover{background:var(--yta-2);text-decoration:none}
+.budget .btn.dark{background:var(--bla);border-color:var(--bla);color:#fff}
+.budget .btn.dark:hover{background:var(--bla-mork);border-color:var(--bla-mork)}
+
+/* Rubrik och nivåflikar */
+.budget h1{font-size:clamp(24px,3vw,32px);line-height:1.15;letter-spacing:-.01em;font-weight:700;margin:4px 0 8px;text-wrap:balance;padding-right:min(360px,42%)}
+.budget h2{font-size:16px;font-weight:600;line-height:1.25;margin:28px 0 12px}
+.budget .lede{font-size:16px;line-height:1.6;color:var(--text-2);margin:0 0 18px;max-width:68ch}
+.budget .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.budget .tabs a{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:6px;border:1px solid var(--linje);background:var(--yta);color:var(--text);font-size:14px;font-weight:500}
+.budget .tabs a:hover{border-color:var(--bla);color:var(--bla-mork);text-decoration:none}
+.budget .tabs a[aria-current=page]{background:var(--bla);border-color:var(--bla);color:#fff}
+.budget .controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin-bottom:12px}
+.budget .controls label{display:grid;gap:4px;font-size:13px;color:var(--dampad)}
+.budget .chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 16px}
+.budget .chip{display:inline-flex;align-items:center;gap:2px;min-height:34px;padding:0 4px 0 12px;border-radius:6px;font-size:13px;font-weight:600;border:1px solid var(--bla);background:var(--bla-ljus);color:var(--bla-mork)}
+.budget .chip button{border:0;background:none;color:inherit;cursor:pointer;font-size:17px;line-height:1;width:28px;height:28px;border-radius:4px}
+.budget .chip button:hover{background:rgba(31,95,209,.12)}
+.budget .chip.sug{border:1px dashed #B9C2D0;background:var(--yta);color:var(--text-2);font-weight:500;padding:0 12px;cursor:pointer;font-family:inherit}
+.budget .chip.sug:hover{border-style:solid;border-color:var(--bla);color:var(--bla-mork)}
+.budget .picker{position:relative;width:min(520px,100%);margin-bottom:12px}
+.budget .picker .list{background:var(--yta);border:1px solid var(--linje);border-radius:8px;margin-top:4px;max-height:320px;overflow:auto;box-shadow:0 8px 24px rgba(24,32,46,.10)}
+.budget .picker .list:empty{display:none}
+.budget .picker .list button{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--linje-svag);background:none;color:var(--text);padding:10px 14px;cursor:pointer;font:inherit;font-size:14px}
+.budget .picker .list button:first-child{border-top:0}
+.budget .picker .list button:hover{background:var(--yta-2)}
+.budget .picker small{color:var(--dampad);display:block;font-size:12px}
+
+/* Tabeller i vita paneler */
+.budget .scroll{background:var(--yta);border:1px solid var(--linje);border-radius:10px}
+.budget .scroll > p:only-child{margin:0;padding:14px 20px}
+.budget table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+.budget th,.budget td{padding:11px 12px;border-top:1px solid var(--linje-svag);text-align:right;vertical-align:top;white-space:nowrap}
+.budget th{background:var(--yta-2);border-top:0;font-size:12px;font-weight:500;color:var(--dampad);vertical-align:bottom;white-space:normal;min-width:110px}
+.budget th:first-child,.budget td:first-child{text-align:left;padding-left:20px}
+.budget th:last-child,.budget td:last-child{padding-right:20px}
+.budget th.name,.budget td.name{text-align:left;position:sticky;left:0;background:var(--yta);min-width:170px;white-space:normal}
+.budget th.name{background:var(--yta-2)}
+.budget th button{all:unset;cursor:pointer;display:block;text-align:right}
+.budget th.name button{text-align:left}
+.budget th button:hover{color:var(--text)}
+.budget th button:focus-visible{outline:2px solid var(--bla);outline-offset:2px}
+.budget th a{color:var(--text)}
+.budget th[aria-sort] button{color:var(--text);font-weight:600}
+.budget th[aria-sort=descending] button::after{content:" ↓";color:var(--bla)}
+.budget th[aria-sort=ascending] button::after{content:" ↑";color:var(--bla)}
+.budget td.name a{font-weight:600;color:var(--text)}
+.budget td.name a:hover{color:var(--bla-mork)}
+.budget tbody tr:hover td{background:var(--yta-2)}
+.budget tr.riket td,.budget tr.riket td.name,.budget tbody tr.riket:hover td{background:var(--bla-ljus);font-weight:600}
+.budget .chg{display:block;font-size:12px;color:var(--dampad);margin-top:1px}
+.budget .up{color:var(--bla-mork)}.budget .down{color:var(--orange-mork)}
+.budget td.pick,.budget th.pick{width:44px;min-width:0;text-align:center;padding-right:4px}
+.budget td.pick input{width:18px;height:18px;min-height:0;accent-color:var(--bla);margin:2px 0 0;padding:0}
+.budget .count{font-size:13px;color:var(--dampad);margin:0;padding:12px 20px;border-top:1px solid var(--linje-svag)}
+
+/* Jämförelse */
+.budget .cmp{margin-top:20px;background:var(--yta);border:1px solid var(--linje);border-radius:10px;overflow:hidden}
+.budget .cmp .controls{padding:14px 20px;margin:0;border-bottom:1px solid var(--linje);align-items:center}
+.budget .cmp h2{margin:0}
+.budget .cmp .scroll{border:0;border-radius:0}
+.budget .cmp .track{width:120px;max-width:100%;height:8px;margin:6px 0 0 auto;background:var(--linje-svag);border-radius:4px;overflow:hidden}
+.budget .cmp .bar{height:8px;background:var(--bla);margin-left:auto}
+.budget .cmp .bar.neg{background:var(--orange)}
+
+/* Profil för kommun eller region */
+.budget .crumb{font-size:14px;color:var(--dampad);margin:0 0 12px;padding:12px min(360px,42%) 0 0;min-height:48px} /* lämnar plats för sökrutan */
+.budget .hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:end;background:var(--yta);border:1px solid var(--linje);border-radius:10px;padding:28px;margin-bottom:8px}
+.budget .hero h1{margin-top:0;padding-right:0}
+.budget .hero .lede{font-size:13px;color:var(--dampad)}
+.budget .big{font-size:clamp(36px,6vw,64px);font-weight:700;line-height:1;letter-spacing:-.02em;text-align:right;font-variant-numeric:tabular-nums}
+.budget .big small{display:block;font-size:13px;font-weight:500;color:var(--dampad);letter-spacing:0;margin-top:8px}
+.budget .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.budget .card{background:var(--yta);border:1px solid var(--linje);border-radius:10px;padding:18px 20px;color:var(--bla)}
+.budget .card h3{font-size:13px;font-weight:500;color:var(--dampad);margin:0 0 10px;min-height:2.6em;line-height:1.35}
+.budget .card .v{font-size:28px;font-weight:700;line-height:1.1;white-space:nowrap;color:var(--text);font-variant-numeric:tabular-nums}
+.budget .card .meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dampad);margin-top:6px;flex-wrap:wrap}
+.budget .card svg{display:block;margin-top:14px;overflow:visible}
+.budget .wrap > .count{border:0;padding:12px 0 0}
+.budget .empty{background:var(--yta);border:1px solid var(--linje);border-radius:10px;padding:24px 28px;max-width:760px}
+.budget .empty h2{margin-top:0}
+.budget pre{font-family:var(--mono);background:var(--yta-2);border:1px solid var(--linje-svag);border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:13px}
+.budget-kalla{color:var(--dampad);font-size:13px;margin:24px 0 0}
+
+@media(max-width:700px){
+  .budget-sok{position:static;width:auto;margin-bottom:12px}
+  .budget h1{padding-right:0}
+  .budget .crumb{padding:0;min-height:0}
+  .budget .hero{grid-template-columns:1fr;padding:20px}
+  .budget .big{text-align:left}
+  .budget table{font-size:13px}
+  .budget th,.budget td{padding:8px}
+  .budget th:first-child,.budget td:first-child{padding-left:12px}
+  .budget th.name,.budget td.name{min-width:118px}
+  .budget td.pick,.budget th.pick{width:34px;padding:8px 2px}
+  .budget .chip.sug:nth-of-type(n+4){display:none}
+}
+@media(prefers-reduced-motion:no-preference){.budget .tabs a,.budget .chip,.budget .btn,.budget tbody td{transition:background .15s,border-color .15s}}
