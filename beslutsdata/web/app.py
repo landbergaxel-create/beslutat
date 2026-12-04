@@ -23,6 +23,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from ..amnen import AMNEN, amne_for, utskott_for
 from ..auth import hasha_losenord, kontrollera_losenord
+from ..budget.api import router as budget_router
 from ..config import HTTPS_ONLY, SECRET_KEY
 from ..db import SessionLocal, init_db
 from ..models import (
@@ -70,6 +71,7 @@ app.add_middleware(
     max_age=60 * 60 * 24 * 30,
 )
 app.mount("/static", StaticFiles(directory=HAR / "static"), name="static")
+app.include_router(budget_router)
 mallar = Jinja2Templates(directory=HAR / "templates")
 
 
@@ -816,6 +818,13 @@ def lagar_sida(request: Request, amne: str = "", db: Session = Depends(get_db), 
                                                "amne": amne_for(b.ansvarig)})
     return visa(request, "lagar.html", anv, aktiv="lagar", grupper=grupper, antal=len(rader),
                 amne=amne, alla_amnen=_amnen_i_databasen(db))
+
+
+@app.get("/budget")
+def budget_sida(request: Request, anv=Depends(inloggad)):
+    """Budget: kommuner, regioner och staten. Innehållet ritas av /static/budget.js
+    med data från /api/budget/... (se beslutsdata/budget/)."""
+    return visa(request, "budget.html", anv, aktiv="budget")
 
 
 @app.get("/nya-lagar")
