@@ -371,15 +371,23 @@ def berakna(db: Session, beslut: Beslut) -> Regelfakta:
     return rf
 
 
-def berakna_saknade(db: Session, max_antal: int = 200, alla: bool = False) -> int:
-    """Räknar fram fakta för beslut som saknar dem (eller har en äldre version)."""
-    fraga = select(Beslut).options(selectinload(Beslut.dokument).selectinload(Dokument.avsnitt))
+def berakna_saknade(db: Session, max_antal: int = 200, alla: bool = False, sats: int = 20) -> int:
+    """Räknar fram fakta för beslut som saknar dem (eller har en äldre version).
+
+    Besluten hanteras i små satser och sessionen töms mellan dem, så att inte alla
+    dokumenttexter ligger i minnet samtidigt (Renders gratisplan har 512 MB)."""
+    fraga = select(Beslut.id).order_by(Beslut.id)
     if not alla:
         klara = select(Regelfakta.beslut_id).where(Regelfakta.version >= VERSION)
         fraga = fraga.where(Beslut.id.not_in(klara))
-    antal = 0
-    for b in db.scalars(fraga.limit(max_antal)).all():
-        berakna(db, b)
-        antal += 1
-    db.commit()
-    return antal
+    ids = db.scalars(fraga.limit(max_antal)).all()
+    for i in range(0, len(ids), sats):
+        satsen = db.scalars(
+            select(Beslut).where(Beslut.id.in_(ids[i:i + sats]))
+            .options(selectinload(Beslut.dokument).selectinload(Dokument.avsnitt))
+        ).all()
+        for b in satsen:
+            berakna(db, b)
+        db.commit()
+        db.expunge_all()
+    return len(ids)
